@@ -12,10 +12,10 @@ Runs as one Cloudflare Worker: static page in `public/`, API in `src/`, data in 
 | Name | What it's for | Where to get it |
 |---|---|---|
 | `EDIT_PASSCODE` | Needed to save Settings. Share it with the group. | Make one up |
-| `HENRIK_KEY` | Valorant | https://docs.henrikdev.xyz (free key via their Discord) |
-| `APEX_KEY` | Apex Legends | https://portal.apexlegendsapi.com |
+| `HENRIK_KEY` | Valorant | https://docs.henrikdev.xyz (free key, see their docs) |
+| `APEX_KEY` | Apex Legends | https://apexlegendsapi.com |
 | `RIVALS_KEY` | Marvel Rivals | https://marvelrivalsapi.com |
-| `LEETIFY_KEY` | CS2 (optional, raises limits) | https://leetify.com/app/developer |
+| `LEETIFY_KEY` | CS2 (optional, raises limits) | Leetify (developer settings on leetify.com) |
 | `DEADLOCK_KEY` | Deadlock (optional) | https://deadlock-api.com |
 
 Overwatch (OverFast) needs no key.
