@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GAMES, game, goalScore, labelFor, parseRankText, partyCheck, scoreFor } from "../public/ladders.js";
+import { existsSync } from "node:fs";
+import { GAMES, game, goalScore, iconFor, labelFor, parseRankText, partyCheck, scoreFor } from "../public/ladders.js";
 
 const at = (id, tier, div) => scoreFor(game(id), tier, div);
 
@@ -38,4 +39,10 @@ test("who can queue together", () => {
   assert.equal(ok("apex", ["Bronze", 4], ["Gold", 1], ["Silver", 1]), true);
   assert.equal(ok("apex", ["Bronze", 4], ["Platinum", 4], ["Silver", 1]), false);
   assert.equal(ok("val", ["Gold", 1], null, ["Gold", 1]), undefined);
+});
+
+test("every rank with an icon has its file", () => {
+  for (const g of GAMES.filter((x) => iconFor(x, 0))) g.steps.forEach((s, i) => {
+    assert.ok(existsSync(new URL(`../public/${iconFor(g, i)}`, import.meta.url)), `${g.id} ${s.label}`);
+  });
 });

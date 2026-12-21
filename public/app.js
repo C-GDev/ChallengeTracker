@@ -1,4 +1,4 @@
-import { GAMES, game, goalOptions, goalScore, labelFor, partyCheck, tierMarks } from "./ladders.js";
+import { GAMES, game, goalOptions, goalScore, iconFor, labelFor, partyCheck, tierMarks } from "./ladders.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -88,6 +88,17 @@ function bar(g, score) {
   return `<div class="bar" aria-hidden="true">${w ? `<i style="width:${w.toFixed(1)}%"></i>` : ""}</div>`;
 }
 
+// The in-game rank icon, or for CS2 the plate behind a Premier rating.
+function icon(g, score) {
+  if (score == null) return "";
+  if (g.numeric) {
+    const band = g.bands.filter(([from]) => score * 1000 >= from).length;
+    return `<svg class="icon plate b${band}" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h4L6 21H2zM14 3h8l-5 18H9z"/></svg>`;
+  }
+  const src = iconFor(g, score);
+  return src ? `<img class="icon" src="${src}" alt="" width="34" height="34">` : "";
+}
+
 // A player's rank and the few words next to it, used on the board and on game pages.
 function standing(p, g) {
   const e = entry(p, g);
@@ -102,7 +113,7 @@ function standing(p, g) {
   return { rank: "No rank", none: true, note: "Not refreshed", err: "" };
 }
 
-// Players are told apart by line style: solid white, solid grey, dashed white.
+// Each player keeps one colour for ranks, bars and chart lines.
 const key = (i) => `<svg class="key" viewBox="0 0 24 4" aria-hidden="true"><path class="ln p${i + 1}" d="M0 2H24"/></svg>`;
 
 function table(headers, rows, { cls = "", caption = "", text = [] } = {}) {
@@ -166,18 +177,16 @@ function renderOverview() {
 function renderBoard() {
   const ps = players(), gs = games();
   if (!gs.length) { $("board").innerHTML = `<p class="muted">No games selected</p>`; return; }
-  const head = ["Game", "Goal", ...ps.map((p) => p.name), "Queue together"];
+  const head = ["Game", "Goal", ...ps.map((p) => p.name)];
   $("board").innerHTML = `<div class="row hd" role="row">${head.map((h) => `<div role="columnheader">${esc(h)}</div>`).join("")}</div>`
     + gs.map((g) => {
-      const party = partyCheck(g, ps.map((p) => entry(p, g)?.score ?? null));
       return `<div class="row" role="row">
         <div class="g" role="rowheader"><a href="#${g.id}">${esc(g.name)}</a></div>
         <div class="goal-cell" role="cell">${esc(goalText(g))}</div>
-        ${ps.map((p) => {
+        ${ps.map((p, i) => {
           const s = standing(p, g);
-          return `<div class="cell" role="cell"><span class="who">${esc(p.name)}</span><span class="${s.none ? "none" : "rank"}">${s.rank}</span>${bar(g, entry(p, g)?.score)}<div class="note">${s.err || s.note}</div></div>`;
+          return `<div class="cell c${i + 1}" role="cell"><span class="who">${esc(p.name)}</span><span class="${s.none ? "none" : "rank"}">${icon(g, entry(p, g)?.score)}${s.rank}</span>${bar(g, entry(p, g)?.score)}<div class="note">${s.err || s.note}</div></div>`;
         }).join("")}
-        <div class="team" role="cell">${party ? esc(party.text) : ""}</div>
       </div>`;
     }).join("");
 }
@@ -211,7 +220,7 @@ function renderGame(g) {
   const row = (label, cells) => `<tr><th scope="row">${esc(label)}</th>${cells.map((c) => `<td>${c || "–"}</td>`).join("")}</tr>`;
   const s = ps.map((p) => standing(p, g));
   const e = ps.map((p) => entry(p, g));
-  const rows = [row(g.numeric ? "Rating" : "Rank", s.map((x) => `<span class="${x.none ? "none" : ""}">${x.rank}</span>`)), row("To goal", s.map((x) => x.note))];
+  const rows = [row(g.numeric ? "Rating" : "Rank", s.map((x, i) => `<span class="${x.none ? "none" : `rank c${i + 1}`}">${icon(g, e[i]?.score)}${x.rank}</span>`)), row("To goal", s.map((x) => x.note))];
   if (e.some((x) => x?.detail)) rows.push(row(g.id === "ow" ? "Best role" : g.numeric ? "Source" : "Points", e.map((x) => esc(x?.detail))));
   if (e.some((x) => hasRank(x) && stepOf(g, x.peak) > stepOf(g, x.score))) rows.push(row("Best so far", e.map((x) => (x?.peak == null ? "" : esc(labelFor(g, x.peak))))));
   if (st.some((x) => x?.recent?.rows?.length)) rows.push(row("Last 10", st.map((x) => {
