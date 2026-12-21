@@ -116,8 +116,7 @@ import { GAMES, game, goalOptions, goalScore, labelFor, tierMarks } from "./ladd
     n.innerHTML = sample ? "<b>Sample data.</b> Open Settings, add everyone's usernames, then press Refresh ranks." : "";
     renderCards(s);
     renderGrid(s);
-    renderTrendControls(s);
-    renderChart(s);
+    route();
   }
 
   // Team summary: you queue together, so a game is done when all of you reach the goal.
@@ -195,7 +194,7 @@ import { GAMES, game, goalOptions, goalScore, labelFor, tierMarks } from "./ladd
       }).join("");
       const at = players.filter((p) => (entry(s, p, g)?.score ?? -1) >= goal).length;
       const team = at === players.length ? `<span class="hit">✓ All at goal</span>` : `${at} of ${players.length} at goal`;
-      return `<tr><th scope="row"><div class="gname">${esc(g.name)}</div><div class="ggoal">Goal: ${esc(goalText(s, g))}</div></th>${cells}<td class="team" data-l="Team"><div class="sub">${team}</div></td></tr>`;
+      return `<tr><th scope="row"><div class="gname"><a href="#${g.id}">${esc(g.name)}</a></div><div class="ggoal">Goal: ${esc(goalText(s, g))}</div></th>${cells}<td class="team" data-l="Team"><div class="sub">${team}</div></td></tr>`;
     }).join("");
   }
 
@@ -292,6 +291,135 @@ import { GAMES, game, goalOptions, goalScore, labelFor, tierMarks } from "./ladd
     range = Number(b.dataset.range);
     document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     renderChart(view());
+  });
+
+  // ---------- game pages (#ow, #val, ...) ----------
+  let recentPlayer = 0;
+
+  function route() {
+    const s = view();
+    if (!s) return;
+    const g = game(location.hash.slice(1));
+    const showGame = !!g && enabledGames(s).some((x) => x.id === g.id);
+    $("overview").hidden = showGame;
+    $("game-view").hidden = !showGame;
+    const panel = $("trend-panel");
+    if (showGame) {
+      $("g-trend-slot").appendChild(panel);
+      trendGame = g.id;
+      $("trend-game").hidden = true;
+      renderGame(s, g);
+      renderChart(s);
+      document.title = `${g.name} · ${s.config.title || "Ranked challenge"}`;
+    } else {
+      $("overview").appendChild(panel);
+      $("trend-game").hidden = false;
+      renderTrendControls(s);
+      renderChart(s);
+    }
+  }
+
+  function renderGame(s, g) {
+    const goal = goalOf(s, g);
+    const players = s.config.players;
+    $("g-title").textContent = g.name;
+    $("g-goal").textContent = `Goal: ${goalText(s, g)}`;
+
+    $("g-ranks").innerHTML = players.map((p, i) => {
+      const e = entry(s, p, g);
+      const has = e?.score != null;
+      const left = has ? toGo(g, e.score, goal) : null;
+      const bits = [];
+      if (has) bits.push(left ? esc(left) : `<span class="hit">✓ Goal hit</span>`);
+      if (e?.detail) bits.push(esc(e.detail));
+      if (has && e.peak != null && e.peak > e.score) bits.push(`peak ${esc(labelFor(g, e.peak))}`);
+      if (e?.error) bits.push(`<span class="err">${esc(e.error)}</span>`);
+      if (e?.at) bits.push(`checked ${esc(ago(e.at))}`);
+      const w = has ? frac(e.score, goal) * 100 : 0;
+      return `<article class="card rank-card">
+        <div class="who">${dot(i)}${esc(p.name)}</div>
+        <div class="big ${has ? "" : "none"}">${has ? esc(e.label) : "Unranked"}</div>
+        <div class="bar"><i style="width:${w.toFixed(1)}%;background:${pc(i)}"></i></div>
+        <div class="sub">${bits.join(" · ") || "No rank yet"}</div>
+      </article>`;
+    }).join("");
+
+    // CS2 manual rating
+    $("g-manual").hidden = !g.numeric || sample;
+    if (g.numeric) {
+      $("m-player").innerHTML = players.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+      $("m-pass-wrap").hidden = !s.passcodeRequired;
+      try { if (!$("m-pass").value) $("m-pass").value = sessionStorage.getItem("rc-pass") || ""; } catch { /* storage off */ }
+    }
+
+    // key stats: rows = stat, columns = players
+    const st = players.map((p) => s.stats?.[p.id]?.[g.id] || null);
+    const labels = [...new Set(st.flatMap((x) => (x?.kpis || []).map((k) => k.label)))];
+    const when = st.map((x) => x?.at).filter(Boolean).sort().pop();
+    $("g-stats-sub").textContent = labels.length ? `From the trackers, last pulled ${ago(when)}.` : "";
+    $("g-stats").innerHTML = labels.length
+      ? `<thead><tr><th scope="col" class="c-game">Stat</th>${players.map((p, i) => `<th scope="col">${dot(i)}${esc(p.name)}</th>`).join("")}</tr></thead>
+         <tbody>${labels.map((l) => `<tr><th scope="row">${esc(l)}</th>${st.map((x) => `<td>${esc(x?.kpis?.find((k) => k.label === l)?.value ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody>`
+      : `<tbody><tr><td class="note" style="text-align:left">${sample ? "Stats show up here once usernames are added and ranks are refreshed." : g.id === "cs" ? "Lifetime stats need a STEAM_KEY secret in Cloudflare, then press Refresh ranks." : "No stats yet. Press Refresh ranks to pull them."}</td></tr></tbody>`;
+
+    // lists (heroes, agents, roles): one block per list, a mini table per player
+    const titles = [...new Set(st.flatMap((x) => (x?.lists || []).map((l) => l.title)))];
+    $("g-lists").innerHTML = titles.map((t) => `
+      <section class="panel"><div class="panel-head"><div><h2>${esc(t.replace(/^.+ trackers$/, "Legend trackers"))}</h2></div></div>
+        <div class="lists">${players.map((p, i) => {
+          const l = st[i]?.lists?.find((x) => x.title === t);
+          const body = l?.rows?.length
+            ? `<table class="mini"><thead><tr>${l.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
+               <tbody>${l.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+            : `<p class="note">No data</p>`;
+          return `<div><div class="mini-title">${dot(i)}${esc(p.name)}${l && t !== l.title ? "" : ""}</div>${body}</div>`;
+        }).join("")}</div>
+      </section>`).join("");
+
+    // recent matches, one player at a time
+    const anyRecent = st.some((x) => x?.recent?.rows?.length);
+    $("g-recent-wrap").hidden = !anyRecent;
+    if (anyRecent) {
+      if (recentPlayer >= players.length) recentPlayer = 0;
+      const rc = st.find((x) => x?.recent)?.recent;
+      $("g-recent-h").textContent = rc.title;
+      $("g-recent-tabs").innerHTML = players.map((p, i) => `<button type="button" data-rp="${i}" aria-pressed="${i === recentPlayer}">${esc(p.name)}</button>`).join("");
+      const mine = st[recentPlayer]?.recent;
+      const wins = (mine?.rows || []).filter((r) => r.win).length;
+      $("g-recent").innerHTML = mine?.rows?.length
+        ? `<thead><tr><th scope="col">Result</th>${mine.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
+           <tbody>${mine.rows.map((r) => `<tr><td><span class="res ${r.win ? "w" : "l"}">${r.win ? "W" : "L"}</span></td>${r.cells.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
+           <caption class="sr">${wins} wins in ${mine.rows.length} games</caption>`
+        : `<tbody><tr><td class="note">No recent matches for ${esc(players[recentPlayer].name)}.</td></tr></tbody>`;
+    }
+  }
+
+  $("g-recent-tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-rp]");
+    if (!b) return;
+    recentPlayer = Number(b.dataset.rp);
+    renderGame(view(), game(location.hash.slice(1)));
+  });
+  addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
+  $("back").addEventListener("click", (e) => { e.preventDefault(); history.pushState(null, "", location.pathname); route(); });
+
+  $("manual-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("m-save");
+    btn.disabled = true; $("m-err").textContent = "";
+    const pass = $("m-pass").value;
+    try {
+      state = await api("/api/manual", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-passcode": pass },
+        body: JSON.stringify({ player: $("m-player").value, game: "cs", rating: Number($("m-rating").value) }),
+      });
+      try { sessionStorage.setItem("rc-pass", pass); } catch { /* storage off */ }
+      $("m-rating").value = "";
+      render();
+    } catch (err) {
+      $("m-err").textContent = err.message === "Wrong passcode" ? "That passcode didn't match." : err.message;
+    } finally { btn.disabled = false; }
   });
 
   // ---------- refresh ----------

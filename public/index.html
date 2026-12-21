@@ -27,6 +27,8 @@
 <main class="wrap">
   <p class="banner" id="notice" hidden></p>
 
+  <div id="overview" class="view">
+
   <section aria-label="Standings" class="cards" id="standings">
     <div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>
   </section>
@@ -46,7 +48,40 @@
     </div>
   </section>
 
-  <section class="panel" aria-labelledby="trend-h">
+  </div>
+
+  <div id="game-view" class="view" hidden>
+    <div class="crumbs"><a href="#" id="back">← All games</a></div>
+    <div class="game-head">
+      <h2 id="g-title"></h2>
+      <p class="muted" id="g-goal"></p>
+    </div>
+    <section class="cards three" id="g-ranks" aria-label="Current ranks"></section>
+    <section class="panel" id="g-manual" hidden aria-labelledby="g-manual-h">
+      <div class="panel-head"><div><h2 id="g-manual-h">Update Premier rating</h2>
+        <p class="muted">Valve doesn't share Premier ratings, so type yours in after a session. Players with Leetify update on their own.</p></div></div>
+      <form class="manual" id="manual-form">
+        <label class="field">Player <select id="m-player"></select></label>
+        <label class="field">Rating <input id="m-rating" type="number" inputmode="numeric" min="1000" max="35000" step="1" placeholder="e.g. 13450" required></label>
+        <label class="field" id="m-pass-wrap">Passcode <input id="m-pass" type="password" autocomplete="off"></label>
+        <button class="btn primary" id="m-save" type="submit">Save rating</button>
+        <p class="err" id="m-err" role="alert"></p>
+      </form>
+    </section>
+    <section class="panel" aria-labelledby="g-stats-h">
+      <div class="panel-head"><div><h2 id="g-stats-h">Stats</h2><p class="muted" id="g-stats-sub"></p></div></div>
+      <div class="table-box"><table class="grid stat-grid" id="g-stats"></table></div>
+    </section>
+    <div id="g-lists"></div>
+    <section class="panel" id="g-recent-wrap" hidden aria-labelledby="g-recent-h">
+      <div class="panel-head"><div><h2 id="g-recent-h"></h2><p class="muted">Most recent first.</p></div>
+        <div class="seg" role="group" aria-label="Player" id="g-recent-tabs"></div></div>
+      <div class="table-box"><table class="grid recent" id="g-recent"></table></div>
+    </section>
+    <div id="g-trend-slot"></div>
+  </div>
+
+  <section class="panel" aria-labelledby="trend-h" id="trend-panel">
     <div class="panel-head">
       <div>
         <h2 id="trend-h">Trend</h2>
