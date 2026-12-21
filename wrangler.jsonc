@@ -5,6 +5,8 @@
   "compatibility_date": "2026-12-01",
   // Serve on the free *.workers.dev address.
   "workers_dev": true,
+  // Keep variables set in the Cloudflare dashboard when deploying.
+  "keep_vars": true,
   "assets": { "directory": "./public", "binding": "ASSETS" },
   // No id: Wrangler creates the namespace on first deploy.
   "kv_namespaces": [{ "binding": "DB" }],
