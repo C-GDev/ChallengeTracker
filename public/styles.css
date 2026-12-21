@@ -211,10 +211,11 @@ code{font:13px ui-monospace,monospace}
   .row .tiers,.row .cell .sub{grid-column:1/-1}
   .tiers{margin:4px 0}
   .ranks{grid-template-columns:1fr;gap:22px}
-  .compare{font-size:14px}
+  .compare,.compare thead th{font-size:13.5px}
   .compare td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
-  .compare th:first-child{width:34%}
+  .compare th:first-child{width:27%}
   .tbl th,.tbl td{padding-right:10px}
+  .compare th,.compare td{padding-right:5px}
   .stack{grid-template-columns:1fr}
   .dlg-body{padding-inline:16px}.dlg-foot{padding-inline:16px}.dlg-head{padding-left:16px}
   #chart{height:260px}
