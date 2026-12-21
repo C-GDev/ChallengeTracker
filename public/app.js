@@ -1,4 +1,4 @@
-import { GAMES, game, goalOptions, goalScore, labelFor, partyCheck, segmentsTo, tierMarks } from "./ladders.js";
+import { GAMES, game, goalOptions, goalScore, labelFor, partyCheck, tierMarks } from "./ladders.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -83,36 +83,28 @@ function ago(iso) {
 const stepOf = (g, v) => (g.numeric ? Math.round(v * 1000) : Math.floor(v));
 
 // ---------- shared pieces ----------
-function tierBar(g, score) {
-  const goal = goalOf(g);
-  return `<div class="tiers" aria-hidden="true">${segmentsTo(g, goal).map((s) => {
-    const w = score == null ? 0 : Math.max(0, Math.min(1, (score - s.from) / (s.to - s.from))) * 100;
-    return `<span style="flex:${s.to - s.from}">${w ? `<i style="width:${w.toFixed(1)}%;background:${s.color}"></i>` : ""}</span>`;
-  }).join("")}</div>`;
+// Progress to the goal.
+function bar(g, score) {
+  const w = score == null ? 0 : Math.max(0, Math.min(1, score / goalOf(g))) * 100;
+  return `<div class="bar" aria-hidden="true">${w ? `<i style="width:${w.toFixed(1)}%"></i>` : ""}</div>`;
 }
 
-// The rank itself plus the line under it, used on the board and on game pages.
+// A player's rank and the few words next to it, used on the board and on game pages.
 function standing(p, g) {
   const e = entry(p, g);
+  const on = reachedOn(p, g);
+  const hit = reached(p, g) && `<span class="hit">Goal reached${on ? ` ${dayText(on)}` : ""}</span>`;
   const err = e?.error ? `<span class="no">${esc(e.error)}</span>` : "";
-  if (hasRank(e)) {
-    const on = reached(p, g) ? reachedOn(p, g) : null;
-    const line = reached(p, g)
-      ? `<span class="hit">✓ Goal reached${on ? ` ${dayText(on)}` : ""}</span>`
-      : esc(toGo(g, e.score));
-    return { label: esc(e.label), line, detail: e.detail ? esc(e.detail) : "", err: err && `${err}. Last checked ${ago(e.at)}` };
-  }
-  if (e?.unranked) {
-    const was = e.last ? `, was ${esc(e.last).replaceAll(" ", "&nbsp;")}` : "";
-    return { none: true, label: "Unranked", line: reached(p, g) ? `<span class="hit">✓ Goal reached</span>` : `${esc(e.note)}${was}`, detail: "", err: "" };
-  }
-  if (err) return { none: true, label: "No rank yet", line: err, detail: "", err: "" };
-  if (g.numeric) return { none: true, label: "No rating yet", line: demo || location.hash === `#${g.id}` ? "" : `<a href="#${g.id}">Type in a rating</a>`, detail: "", err: "" };
-  if (!p.linked?.[g.id]) return { none: true, label: "No account", line: demo ? "" : `<button class="textbtn" data-setup="${esc(p.id)}">Add username</button>`, detail: "", err: "" };
-  return { none: true, label: "No rank yet", line: "Shows after the next refresh", detail: "", err: "" };
+  if (hasRank(e)) return { rank: esc(e.label), note: hit || esc(toGo(g, e.score)), err: err && `${err}, checked ${ago(e.at)}` };
+  if (e?.unranked) return { rank: "Unranked", none: true, note: hit || (e.last ? `Was ${esc(e.last)}` : esc(e.note)), err: "" };
+  if (err) return { rank: "No rank", none: true, note: "", err };
+  if (g.numeric) return { rank: "No rating", none: true, note: demo || location.hash === `#${g.id}` ? "" : `<a href="#${g.id}">Type it in</a>`, err: "" };
+  if (!p.linked?.[g.id]) return { rank: "No account", none: true, note: `<button class="textbtn" data-setup="${esc(p.id)}">Add</button>`, err: "" };
+  return { rank: "No rank", none: true, note: "Waiting for a refresh", err: "" };
 }
 
-const dot = (i) => `<span class="dot" style="background:var(--p${i + 1})" aria-hidden="true"></span>`;
+// Players are told apart by line style: solid white, solid grey, dashed white.
+const key = (i) => `<svg class="key" viewBox="0 0 24 4" aria-hidden="true"><path class="ln p${i + 1}" d="M0 2H24"/></svg>`;
 
 function table(headers, rows, { cls = "", caption = "", text = [] } = {}) {
   const c = (k) => (text.includes(k) ? ' class="tx"' : "");
@@ -185,18 +177,19 @@ function renderSummary() {
 
 function renderBoard() {
   const ps = players(), gs = games();
-  if (!gs.length) { $("board").innerHTML = `<p class="muted">No games are part of the challenge. Turn some on in Settings.</p>`; return; }
-  $("board").innerHTML = `<div class="row hd" role="row"><div role="columnheader">Game</div>${ps.map((p) => `<div role="columnheader">${esc(p.name)}</div>`).join("")}<div role="columnheader" class="team">Together</div></div>`
+  if (!gs.length) { $("board").innerHTML = `<p>No games are part of the challenge. Turn some on in Settings.</p>`; return; }
+  const head = ["Game", "Goal", ...ps.map((p) => p.name), "Queue together"];
+  $("board").innerHTML = `<div class="row hd" role="row">${head.map((h) => `<div role="columnheader">${esc(h)}</div>`).join("")}</div>`
     + gs.map((g) => {
-      const at = ps.filter((p) => reached(p, g)).length;
       const party = partyCheck(g, ps.map((p) => entry(p, g)?.score ?? null));
       return `<div class="row" role="row">
-        <div class="g" role="rowheader"><div class="gname"><a href="#${g.id}">${esc(g.name)}</a></div><div class="sub">Goal: ${esc(goalText(g))}</div></div>
+        <div class="g" role="rowheader"><a href="#${g.id}">${esc(g.name)}</a></div>
+        <div class="goal-cell" role="cell">${esc(goalText(g))}</div>
         ${ps.map((p) => {
           const s = standing(p, g);
-          return `<div class="cell" role="cell"><span class="who">${esc(p.name)}</span><span class="rank${s.none ? " none" : ""}">${s.label}</span>${tierBar(g, entry(p, g)?.score)}<div class="sub">${[s.line, s.err].filter(Boolean).join(" · ")}</div></div>`;
+          return `<div class="cell" role="cell"><span class="who">${esc(p.name)}</span><span class="${s.none ? "none" : "rank"}">${s.rank}</span>${bar(g, entry(p, g)?.score)}<div class="note">${s.err || s.note}</div></div>`;
         }).join("")}
-        <div class="team sub" role="cell"><div>${at === ps.length ? `<span class="hit">✓ All reached</span>` : `${at} of ${ps.length} reached`}</div>${party ? `<div${party.ok ? "" : ' class="cant"'}>${esc(party.text)}</div>` : ""}</div>
+        <div class="team" role="cell">${party ? esc(party.text) : ""}</div>
       </div>`;
     }).join("");
 }
@@ -208,13 +201,13 @@ function renderMoves() {
     const h = past(p, g);
     for (let i = 1; i < h.length; i++) {
       const d = stepOf(g, h[i][1]) - stepOf(g, h[i - 1][1]);
-      if (d) moves.push({ day: h[i][0], p, g, up: d > 0, from: h[i - 1][1], to: h[i][1] });
+      if (d) moves.push({ day: h[i][0], p, g, up: d > 0, to: h[i][1] });
     }
   }
   moves.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   $("moves").innerHTML = moves.length
-    ? moves.slice(0, 7).map((m) => `<li><time datetime="${m.day}">${dayText(m.day)}</time><div><b>${esc(m.p.name)}</b> went ${m.up ? "up" : "down"} to ${esc(labelFor(m.g, m.to))}<div class="sub">${esc(m.g.name)}, from ${esc(labelFor(m.g, m.from))}</div></div></li>`).join("")
-    : `<li class="sub" style="display:block">Nothing yet. Changes show here once ranks have been saved on two different days.</li>`;
+    ? moves.slice(0, 8).map((m) => `<li><time datetime="${m.day}">${dayText(m.day)}</time> ${esc(m.p.name)} ${m.up ? "up" : "down"} to ${esc(labelFor(m.g, m.to))} in ${esc(m.g.name)}</li>`).join("")
+    : `<li>Nothing yet. Changes show once ranks have been saved on two different days.</li>`;
 }
 
 // ---------- game pages ----------
@@ -223,17 +216,24 @@ function renderGame(g) {
   const st = ps.map((p) => state.stats?.[p.id]?.[g.id] || null);
   const party = partyCheck(g, ps.map((p) => entry(p, g)?.score ?? null));
   $("g-title").textContent = g.name;
-  $("g-goal").innerHTML = `Goal: ${esc(goalText(g))}${party ? ` · ${esc(party.text)}` : ""}`;
+  $("g-goal").textContent = `The goal is ${goalText(g)}.${party ? ` Can you queue together? ${party.text}.` : ""}`;
 
-  $("g-ranks").innerHTML = ps.map((p, i) => {
-    const s = standing(p, g), e = entry(p, g);
-    const peak = hasRank(e) && stepOf(g, e.peak) > stepOf(g, e.score) ? `Best so far: ${esc(labelFor(g, e.peak))}` : "";
-    const last = (st[i]?.recent?.rows || []).slice(0, 10);
-    const wins = last.filter((r) => r.win).length;
-    return `<div><div class="name">${esc(p.name)}</div><div class="rank${s.none ? " none" : ""}">${s.label}</div>${tierBar(g, e?.score)}
-      <div class="sub">${[s.line, s.detail, peak].filter(Boolean).join(" · ")}</div>${s.err ? `<div class="sub">${s.err}</div>` : ""}
-      ${last.length ? `<div class="form"><ol aria-label="Last ${last.length} games, newest first: ${wins} won">${last.map((r) => `<li class="${resCls(r)}">${resText(r)}</li>`).join("")}</ol></div>` : ""}</div>`;
-  }).join("");
+  // One table: where everyone stands, then the tracker's stats.
+  const row = (label, cells) => `<tr><th scope="row">${esc(label)}</th>${cells.map((c) => `<td>${c || "–"}</td>`).join("")}</tr>`;
+  const s = ps.map((p) => standing(p, g));
+  const e = ps.map((p) => entry(p, g));
+  const rows = [row(g.numeric ? "Rating" : "Rank", s.map((x) => `<span class="${x.none ? "none" : ""}">${x.rank}</span>`)), row("To the goal", s.map((x) => x.note))];
+  if (e.some((x) => x?.detail)) rows.push(row(g.id === "ow" ? "Best role" : g.numeric ? "Source" : "Points", e.map((x) => esc(x?.detail))));
+  if (e.some((x) => hasRank(x) && stepOf(g, x.peak) > stepOf(g, x.score))) rows.push(row("Best so far", e.map((x) => (x?.peak == null ? "" : esc(labelFor(g, x.peak))))));
+  if (st.some((x) => x?.recent?.rows?.length)) rows.push(row("Last 10 games", st.map((x) => {
+    const last = (x?.recent?.rows || []).slice(0, 10);
+    return last.length ? `${last.filter((r) => r.win).length} won, ${last.filter((r) => r.win === false).length} lost` : "";
+  })));
+  const labels = [...new Set(st.flatMap((x) => (x?.kpis || []).map((k) => k.label)))];
+  rows.push(...labels.map((l) => row(l, st.map((x) => esc(x?.kpis?.find((k) => k.label === l)?.value)))));
+  if (s.some((x) => x.err)) rows.push(row("Problem", s.map((x) => x.err)));
+  $("g-stats").innerHTML = `<table class="tbl compare"><thead><tr><th scope="col"><span class="sr">Stat</span></th>${ps.map((p) => `<th scope="col">${esc(p.name)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  $("g-stats-sub").hidden = g.id !== "cs" || labels.length > 0;
 
   $("g-manual").hidden = !g.numeric || demo;
   if (g.numeric && !demo) {
@@ -242,40 +242,28 @@ function renderGame(g) {
     $("m-pass-wrap").hidden = !!passcode.get();
   }
 
-  const labels = [...new Set(st.flatMap((x) => (x?.kpis || []).map((k) => k.label)))];
-  const when = st.map((x) => x?.at).filter(Boolean).sort().pop();
-  $("g-stats-sub").textContent = labels.length ? (demo ? "" : `Pulled ${ago(when)}.`)
-    : g.id === "cs" ? "Lifetime stats need the Steam key (see Trackers in Settings) and each player's Steam game details set to public."
-    : "Nothing yet. Stats show here after a refresh.";
-  $("g-stats").innerHTML = labels.length ? `<table class="tbl compare"><thead><tr><th scope="col">Stat</th>${ps.map((p) => `<th scope="col">${esc(p.name)}</th>`).join("")}</tr></thead>
-    <tbody>${labels.map((l) => `<tr><th scope="row">${esc(l)}</th>${st.map((x) => `<td>${esc(x?.kpis?.find((k) => k.label === l)?.value ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody></table>` : "";
-
-  const titles = [...new Set(st.flatMap((x) => (x?.lists || []).filter((l) => l.rows?.length).map((l) => l.title)))];
-  $("g-lists").innerHTML = titles.map((t) => `<section><h2>${esc(t)}</h2><div class="lists">${ps.map((p, i) => {
-    const l = st[i]?.lists?.find((x) => x.title === t);
-    return `<div><h3>${esc(p.name)}</h3>${l?.rows?.length ? `<div class="scroll">${table(l.headers, l.rows, { cls: "plain" })}</div>` : `<p class="muted">No data</p>`}</div>`;
-  }).join("")}</div></section>`).join("");
-
-  const any = st.find((x) => x?.recent?.rows?.length)?.recent;
-  $("g-recent-wrap").hidden = !any;
-  if (any) {
-    if (!st[recentPlayer]?.recent?.rows?.length) recentPlayer = st.findIndex((x) => x?.recent?.rows?.length);
-    const mine = st[recentPlayer].recent;
-    $("g-recent-h").textContent = any.title;
-    $("g-recent-tabs").innerHTML = ps.map((p, i) => `<button type="button" data-rp="${i}" aria-pressed="${i === recentPlayer}"${st[i]?.recent?.rows?.length ? "" : " disabled"}>${esc(p.name)}</button>`).join("");
-    const text = mine.headers.map((h, k) => (["Date", "Map", "Agent", "Hero"].includes(h) ? k + 1 : -1));
-    $("g-recent").innerHTML = table(["Result", ...mine.headers], mine.rows.map((r) => [{ html: `<span class="res ${resCls(r)}">${resText(r)}</span>` }, ...r.cells]), { cls: "plain", text });
-  }
+  // Heroes, agents and matches for one player at a time.
+  const has = (x) => !!(x?.recent?.rows?.length || x?.lists?.some((l) => l.rows?.length));
+  $("g-player").hidden = !st.some(has);
+  if (!st.some(has)) return;
+  if (!has(st[recentPlayer])) recentPlayer = st.findIndex(has);
+  $("g-player-tabs").innerHTML = ps.map((p, i) => `<button type="button" data-rp="${i}" aria-pressed="${i === recentPlayer}"${has(st[i]) ? "" : " disabled"}>${esc(p.name)}</button>`).join("");
+  const { lists = [], recent } = st[recentPlayer];
+  const part = (title, html) => `<h2>${esc(title)}</h2><div class="scroll">${html}</div>`;
+  $("g-player-body").innerHTML = lists.filter((l) => l.rows?.length).map((l) => part(l.title, table(l.headers, l.rows))).join("")
+    + (recent?.rows?.length ? part(recent.title, table(["Result", ...recent.headers],
+      recent.rows.map((r) => [{ html: `<span class="${resCls(r)}">${resText(r)}</span>` }, ...r.cells]),
+      { text: recent.headers.map((h, k) => (["Date", "Map", "Agent", "Hero"].includes(h) ? k + 1 : -1)) })) : "");
 }
 const resCls = (r) => (r.win == null ? "" : r.win ? "w" : "l");
-const resText = (r) => (r.win == null ? "D" : r.win ? "W" : "L");
+const resText = (r) => (r.win == null ? "Draw" : r.win ? "Win" : "Loss");
 
-$("g-recent-tabs").addEventListener("click", (e) => {
+$("g-player-tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-rp]");
   if (!b) return;
   recentPlayer = Number(b.dataset.rp);
   route();
-  $("g-recent-tabs").querySelector(`[data-rp="${recentPlayer}"]`).focus();
+  $("g-player-tabs").querySelector(`[data-rp="${recentPlayer}"]`).focus();
 });
 
 $("manual-form").addEventListener("submit", async (e) => {
@@ -318,7 +306,7 @@ function drawChart() {
   const days = [...new Set(series.flatMap((s) => s.pts.map(([d]) => d)))].sort();
   const wide = W >= 560;
   $("legend").hidden = wide;
-  $("legend").innerHTML = series.map((s) => `<span>${dot(s.i)}${esc(s.p.name)}</span>`).join("");
+  $("legend").innerHTML = series.map((s) => `<span>${key(s.i)}${esc(s.p.name)}</span>`).join("");
   $("chart-data").hidden = !days.length;
   chart = null;
   if (!days.length) {
@@ -355,9 +343,9 @@ function drawChart() {
   for (let k = 1; k < ends.length; k++) ends[k].ly = Math.max(ends[k].ly, ends[k - 1].ly + 17);
   const over = ends.length ? ends[ends.length - 1].ly - (H - B) : 0;
   if (over > 0) for (let k = ends.length - 1, lim = H - B; k >= 0; k--, lim -= 17) ends[k].ly = Math.min(ends[k].ly, lim);
-  const lines = ends.map((s) => `<path class="ln" stroke="var(--p${s.i + 1})" d="${s.pts.map(([d, v], k) => `${k ? "L" : "M"}${x(d).toFixed(1)} ${y(v).toFixed(1)}`).join("")}"/>
-    <circle cx="${s.x}" cy="${s.y}" r="4" fill="var(--p${s.i + 1})"/>
-    ${wide ? `<text class="nm" x="${W - R + 12}" y="${s.ly + 4}" style="fill:var(--p${s.i + 1})">${esc(name(s.p))}</text>` : ""}`).join("");
+  const lines = ends.map((s) => `<path class="ln p${s.i + 1}" d="${s.pts.map(([d, v], k) => `${k ? "L" : "M"}${x(d).toFixed(1)} ${y(v).toFixed(1)}`).join("")}"/>
+    <circle class="end p${s.i + 1}" cx="${s.x}" cy="${s.y}" r="2.5"/>
+    ${wide ? `<text class="nm p${s.i + 1}" x="${W - R + 12}" y="${s.ly + 4}">${esc(name(s.p))}</text>` : ""}`).join("");
 
   svg.innerHTML = `${grid}<line class="goal" x1="${L}" x2="${W - R}" y1="${gy}" y2="${gy}"/>
     <text class="goal-l" x="${L - 10}" y="${gy - 3}" text-anchor="end">Goal</text><text x="${L - 10}" y="${gy + 11}" text-anchor="end">${esc(g.numeric ? `${goal}k` : goalText(g))}</text>

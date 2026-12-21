@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GAMES, game, goalScore, labelFor, parseRankText, partyCheck, scoreFor, segmentsTo } from "../public/ladders.js";
+import { GAMES, game, goalScore, labelFor, parseRankText, partyCheck, scoreFor } from "../public/ladders.js";
 
 const at = (id, tier, div) => scoreFor(game(id), tier, div);
 
@@ -8,9 +8,6 @@ test("every default goal exists on its ladder", () => {
   for (const g of GAMES) {
     const goal = goalScore(g, g.defaultGoal);
     assert.ok(goal > 0 && (g.numeric || goal < g.steps.length), g.name);
-    const segs = segmentsTo(g, goal);
-    assert.equal(segs[0].from, 0);
-    assert.equal(segs.at(-1).to, goal);
   }
 });
 

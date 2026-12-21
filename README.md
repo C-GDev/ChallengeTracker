@@ -32,7 +32,7 @@ Keys are Cloudflare secrets on the worker (Settings → Variables and Secrets). 
 
 ## When a game changes its ranks
 
-Ladders, tier colours and who-can-queue-together rules are all in `public/ladders.js`. An unknown rank shows as an error on the page rather than as unranked. Next known change: Apex season 32 (early 2027) adds Emerald and Grandmaster.
+Ladders and who-can-queue-together rules are all in `public/ladders.js`. An unknown rank shows as an error on the page rather than as unranked. Next known change: Apex season 32 (early 2027) adds Emerald and Grandmaster.
 
 ## Code
 

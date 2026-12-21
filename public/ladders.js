@@ -4,14 +4,14 @@
 
 const roman = ["I", "II", "III", "IV", "V", "VI"];
 
-// tiers: [name, divisions, order, colour] where order "desc" means the highest number is the lowest
+// tiers: [name, divisions, order] where order "desc" means the highest number is the lowest
 // division (Overwatch 5 -> 1, Rivals III -> I, Apex IV -> I), "asc" means 1 is lowest.
 function build(tiers, fmt) {
   const steps = [];
-  for (const [name, divs, order, color] of tiers) {
+  for (const [name, divs, order] of tiers) {
     for (let i = 0; i < divs; i++) {
       const d = divs === 1 ? null : order === "desc" ? divs - i : i + 1;
-      steps.push({ tier: name, div: d, color, label: d == null ? name : `${name} ${fmt(d)}` });
+      steps.push({ tier: name, div: d, label: d == null ? name : `${name} ${fmt(d)}` });
     }
   }
   return steps;
@@ -26,9 +26,9 @@ export const GAMES = [
     account: [{ key: "battletag", label: "BattleTag", placeholder: "Name#12345" }],
     // Emerald was added between Platinum and Diamond in August 2026.
     steps: build([
-      ["Bronze", 5, "desc", "#a8683a"], ["Silver", 5, "desc", "#95a3b1"], ["Gold", 5, "desc", "#d9a321"],
-      ["Platinum", 5, "desc", "#5fb0bd"], ["Emerald", 5, "desc", "#1fa36c"], ["Diamond", 5, "desc", "#4f86ea"],
-      ["Master", 5, "desc", "#e0813a"], ["Grandmaster", 5, "desc", "#8a5cf0"], ["Champion", 5, "desc", "#cb3fae"],
+      ["Bronze", 5, "desc"], ["Silver", 5, "desc"], ["Gold", 5, "desc"],
+      ["Platinum", 5, "desc"], ["Emerald", 5, "desc"], ["Diamond", 5, "desc"],
+      ["Master", 5, "desc"], ["Grandmaster", 5, "desc"], ["Champion", 5, "desc"],
     ], String),
     aliases: { ultimate: "champion" }, // Blizzard's internal name, which OverFast passes through
   },
@@ -39,27 +39,27 @@ export const GAMES = [
       { key: "region", label: "Region", options: ["na", "eu", "ap", "kr", "latam", "br"] },
     ],
     steps: build([
-      ["Iron", 3, "asc", "#7b7f86"], ["Bronze", 3, "asc", "#a8683a"], ["Silver", 3, "asc", "#95a3b1"],
-      ["Gold", 3, "asc", "#d9a321"], ["Platinum", 3, "asc", "#3aa3b5"], ["Diamond", 3, "asc", "#b173e6"],
-      ["Ascendant", 3, "asc", "#1fa36c"], ["Immortal", 3, "asc", "#c23a55"], ["Radiant", 1, "asc", "#e6c65a"],
+      ["Iron", 3, "asc"], ["Bronze", 3, "asc"], ["Silver", 3, "asc"],
+      ["Gold", 3, "asc"], ["Platinum", 3, "asc"], ["Diamond", 3, "asc"],
+      ["Ascendant", 3, "asc"], ["Immortal", 3, "asc"], ["Radiant", 1, "asc"],
     ], String),
   },
   {
     id: "mr", name: "Marvel Rivals", defaultGoal: "Celestial",
     account: [{ key: "username", label: "Username", placeholder: "Exact in-game name" }],
     steps: build([
-      ["Bronze", 3, "desc", "#a8683a"], ["Silver", 3, "desc", "#95a3b1"], ["Gold", 3, "desc", "#d9a321"],
-      ["Platinum", 3, "desc", "#45b0c2"], ["Diamond", 3, "desc", "#4a80ee"], ["Grandmaster", 3, "desc", "#a04fe0"],
-      ["Celestial", 3, "desc", "#e5763a"], ["Eternity", 1, "desc", "#d63f73"], ["One Above All", 1, "desc", "#c2283f"],
+      ["Bronze", 3, "desc"], ["Silver", 3, "desc"], ["Gold", 3, "desc"],
+      ["Platinum", 3, "desc"], ["Diamond", 3, "desc"], ["Grandmaster", 3, "desc"],
+      ["Celestial", 3, "desc"], ["Eternity", 1, "desc"], ["One Above All", 1, "desc"],
     ], (d) => roman[d - 1]),
   },
   {
     id: "cs", name: "Counter-Strike 2", defaultGoal: 16000, numeric: true,
     account: [STEAM],
-    // Premier rating with the in-game colour bands: [from, name, colour]
+    // Premier rating with the in-game colour bands: [from, name]
     bands: [
-      [0, "Grey", "#8f9aa6"], [5000, "Light blue", "#6fa8dc"], [10000, "Blue", "#4468e0"], [15000, "Purple", "#8847ff"],
-      [20000, "Pink", "#d32ce6"], [25000, "Red", "#eb4b4b"], [30000, "Gold", "#e4ae39"],
+      [0, "Grey"], [5000, "Light blue"], [10000, "Blue"], [15000, "Purple"],
+      [20000, "Pink"], [25000, "Red"], [30000, "Gold"],
     ],
     max: 35000,
   },
@@ -72,9 +72,9 @@ export const GAMES = [
     // Season 32 (early 2027) renames Rookie to Iron and adds Emerald above Platinum and
     // Grandmaster above Master. Add those two here when it goes live.
     steps: build([
-      ["Rookie", 4, "desc", "#7b7f86"], ["Bronze", 4, "desc", "#a8683a"], ["Silver", 4, "desc", "#95a3b1"],
-      ["Gold", 4, "desc", "#d9a321"], ["Platinum", 4, "desc", "#45b0c2"], ["Diamond", 4, "desc", "#4a80ee"],
-      ["Master", 1, "desc", "#9a52e0"], ["Apex Predator", 1, "desc", "#d13a3a"],
+      ["Rookie", 4, "desc"], ["Bronze", 4, "desc"], ["Silver", 4, "desc"],
+      ["Gold", 4, "desc"], ["Platinum", 4, "desc"], ["Diamond", 4, "desc"],
+      ["Master", 1, "desc"], ["Apex Predator", 1, "desc"],
     ], (d) => roman[d - 1]),
     aliases: { iron: "rookie" },
   },
@@ -82,10 +82,10 @@ export const GAMES = [
     id: "dl", name: "Deadlock", defaultGoal: "Sentinel",
     account: [STEAM],
     steps: build([
-      ["Initiate", 6, "asc", "#8a5a35"], ["Seeker", 6, "asc", "#a83a6f"], ["Acolyte", 6, "asc", "#5c6dab"],
-      ["Sentinel", 6, "asc", "#719c47"], ["Mystic", 6, "asc", "#dda326"], ["Ritualist", 6, "asc", "#ee4f57"],
-      ["Emissary", 6, "asc", "#b47feb"], ["Oracle", 6, "asc", "#a65c41"], ["Phantom", 6, "asc", "#7c7c7c"],
-      ["Ascendant", 6, "asc", "#c39751"], ["Eternus", 6, "asc", "#3fc48c"],
+      ["Initiate", 6, "asc"], ["Seeker", 6, "asc"], ["Acolyte", 6, "asc"],
+      ["Sentinel", 6, "asc"], ["Mystic", 6, "asc"], ["Ritualist", 6, "asc"],
+      ["Emissary", 6, "asc"], ["Oracle", 6, "asc"], ["Phantom", 6, "asc"],
+      ["Ascendant", 6, "asc"], ["Eternus", 6, "asc"],
     ], String),
   },
 ];
@@ -146,17 +146,6 @@ export function parseRankText(g, text) {
   return scoreFor(g, tier, div);
 }
 
-// Tier segments from the bottom of the ladder up to the goal, for the progress bar:
-// [{ from, to, color, name }] in score units.
-export function segmentsTo(g, goal) {
-  const marks = g.numeric
-    ? g.bands.map(([min, name, color]) => ({ at: min / 1000, name, color }))
-    : tierMarks(g).map((m) => ({ ...m, color: g.steps[m.at].color }));
-  return marks
-    .map((m, i) => ({ from: m.at, to: Math.min(goal, marks[i + 1]?.at ?? Infinity), color: m.color, name: m.name }))
-    .filter((s) => s.to > s.from);
-}
-
 // Can the whole group queue ranked together? Returns { ok, text } or null when the
 // rules aren't known. scores holds one entry per player, null when unranked.
 // Rules checked December 2026; each game changes these now and then.
@@ -164,26 +153,26 @@ export function partyCheck(g, scores) {
   const size = scores.length;
   if (size < 2) return null;
   // Deadlock ranked: two players at most, whatever the ranks.
-  if (g.id === "dl" && size > 2) return { ok: false, text: "Ranked is duo at most" };
+  if (g.id === "dl" && size > 2) return { ok: false, text: "No, ranked is duo at most" };
   if (scores.some((s) => s == null)) return null;
   const lo = Math.min(...scores), hi = Math.max(...scores);
   const at = (tier) => g.steps.findIndex((s) => s.tier === tier);
   const tierNo = (s) => tierMarks(g).filter((m) => m.at <= s).length;
   const span = Math.floor(hi) - Math.floor(lo);
-  const together = { ok: true, text: size === 3 ? "All three can queue" : "Can queue together" };
-  const apart = { ok: false, text: "Too far apart to queue" };
+  const together = { ok: true, text: "Yes" };
+  const apart = { ok: false, text: "No, ranks too far apart" };
   switch (g.id) {
     case "val": {
-      if (size > 2 && hi >= at("Immortal")) return { ok: false, text: "Immortal can't queue as three" };
+      if (size > 2 && hi >= at("Immortal")) return { ok: false, text: "No, Immortal can't queue as three" };
       const cap = lo < at("Silver") ? at("Gold") : lo < at("Gold") ? at("Platinum") : lo < at("Platinum") ? at("Diamond") : null;
       return (cap == null ? span <= 3 : hi < cap) ? together : apart;
     }
     case "mr":
-      if (size > 2 && hi >= at("Eternity")) return { ok: false, text: "Eternity is duo at most" };
+      if (size > 2 && hi >= at("Eternity")) return { ok: false, text: "No, Eternity is duo at most" };
       return hi < at("Platinum") || span <= 3 ? together : apart;
     case "apex": return tierNo(hi) - tierNo(lo) <= 2 ? together : apart;
     case "ow":
-      if (span > 5) return { ok: true, text: "Wide group, slower queue" };
+      if (span > 5) return { ok: true, text: "Yes, with slower queues" };
       return hi < at("Master") ? together : null;
     default: return null;
   }

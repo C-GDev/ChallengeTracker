@@ -7,18 +7,19 @@
 <meta name="description" content="Three players, six ranked games, one goal rank in each.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/d-din-regular.otf" as="font" type="font/otf" crossorigin>
+<meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="wrap top">
   <a class="title" id="title" href="#">Ranked challenge</a>
+  <nav class="games" id="games" aria-label="Games"></nav>
   <div class="actions">
     <p class="stamp" id="stamp" role="status">Loading…</p>
     <button id="refresh" class="btn">Refresh</button>
     <button id="open-settings" class="btn">Settings</button>
   </div>
-  <nav class="games" id="games" aria-label="Games"></nav>
 </header>
 
 <main class="wrap">
@@ -44,29 +45,25 @@
       <h1 id="g-title" tabindex="-1"></h1>
       <p id="g-goal"></p>
     </div>
-    <div class="ranks" id="g-ranks"></div>
+    <section aria-label="Ranks and stats">
+      <div class="scroll" id="g-stats"></div>
+      <p id="g-stats-sub" hidden>Lifetime stats need the Steam key (see Trackers in Settings), and each player's Steam game details set to public.</p>
+    </section>
     <section id="g-manual" hidden aria-labelledby="g-manual-h">
       <h2 id="g-manual-h">Update a Premier rating</h2>
-      <p class="muted">Valve doesn't share Premier ratings, so type yours in after a session. Anyone signed up with Leetify can update automatically instead.</p>
+      <p>Valve doesn't share Premier ratings, so type yours in after a session. Anyone signed up with Leetify can update automatically instead.</p>
       <form class="manual" id="manual-form">
         <label class="field">Player <select id="m-player"></select></label>
         <label class="field">Rating <input id="m-rating" type="number" inputmode="numeric" min="1000" max="35000" step="1" placeholder="13450" required></label>
         <label class="field" id="m-pass-wrap">Passcode <input id="m-pass" type="password" autocomplete="off"></label>
-        <button class="btn primary" id="m-save" type="submit">Save rating</button>
+        <button class="btn" id="m-save" type="submit">Save rating</button>
         <p class="err" id="m-err" role="alert"></p>
       </form>
     </section>
-    <section aria-labelledby="g-stats-h">
-      <h2 id="g-stats-h">Stats</h2>
-      <p class="muted" id="g-stats-sub"></p>
-      <div class="scroll" id="g-stats"></div>
-    </section>
     <div id="trend-game-page"></div>
-    <div id="g-lists" class="view"></div>
-    <section id="g-recent-wrap" hidden aria-labelledby="g-recent-h">
-      <div class="head"><h2 id="g-recent-h"></h2>
-        <div class="seg" role="group" aria-label="Player" id="g-recent-tabs"></div></div>
-      <div class="scroll" id="g-recent"></div>
+    <section id="g-player" hidden aria-label="Heroes and matches">
+      <div class="seg" role="group" aria-label="Player" id="g-player-tabs"></div>
+      <div id="g-player-body"></div>
     </section>
   </div>
 
@@ -102,7 +99,7 @@
       <label class="field">Passcode <input id="u-pass" type="password" autocomplete="current-password" required></label>
       <p class="err" id="u-err" role="alert"></p>
     </div>
-    <div class="dlg-foot"><button class="btn primary" type="submit">Open settings</button></div>
+    <div class="dlg-foot"><button class="btn" type="submit">Open settings</button></div>
   </form>
   <form id="settings-form" hidden novalidate>
     <div class="dlg-head"><h2 id="settings-h">Settings</h2><button type="button" class="x" data-close aria-label="Close settings">×</button></div>
@@ -130,7 +127,7 @@
       <label class="field" id="new-pass-wrap">Choose a passcode, and share it with your group
         <input id="f-newpass" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters"></label>
       <p class="err" id="settings-err" role="alert"></p>
-      <button type="submit" class="btn primary" id="save">Save and refresh</button>
+      <button type="submit" class="btn" id="save">Save and refresh</button>
     </div>
   </form>
 </dialog>
