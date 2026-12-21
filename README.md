@@ -1,41 +1,46 @@
-# Ranked challenge dashboard
+# ChallengeTracker
 
-Three players, six competitive games, one goal rank each. The page shows where everyone sits on every ladder, how far is left, and the trend over time. Usernames and goals are edited in the page (Settings).
+Ranked progress for our challenge: three of us, six games, one goal rank per game.
 
-Runs as one Cloudflare Worker: static page in `public/`, API in `src/`, data in a KV namespace (created automatically on first deploy). A cron saves a snapshot every day at 09:00 UTC; the Refresh button pulls fresh ranks any time (at most once a minute).
+| Game | Goal |
+|---|---|
+| Overwatch | Grandmaster |
+| Valorant | Ascendant |
+| Marvel Rivals | Celestial |
+| Counter-Strike 2 | 16,000 Premier |
+| Apex Legends | Platinum |
+| Deadlock | Sentinel |
 
-## Deploy (one time)
+Goals, names and usernames can be changed in the page under **Settings**. Saving asks for the edit passcode.
 
-1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Import a repository** → pick this repo. Build command: leave empty. Deploy command: `npx wrangler deploy`.
-2. After the first deploy, open the worker → **Settings** → **Variables and Secrets** and add these as **Secrets**:
+## How ranks update
 
-| Name | What it's for | Where to get it |
+Ranks are pulled every day at 09:00 UTC. **Refresh ranks** pulls them on demand (at most once a minute). Each pull is saved, which is what the trend chart draws from.
+
+| Game | Source | Needs |
 |---|---|---|
-| `EDIT_PASSCODE` | Needed to save Settings. Share it with the group. | Make one up |
-| `HENRIK_KEY` | Valorant | https://docs.henrikdev.xyz (free key, see their docs) |
-| `APEX_KEY` | Apex Legends | https://apexlegendsapi.com |
-| `RIVALS_KEY` | Marvel Rivals | https://marvelrivalsapi.com |
-| `LEETIFY_KEY` | CS2 (optional, raises limits) | Leetify (developer settings on leetify.com) |
-| `DEADLOCK_KEY` | Deadlock (optional) | https://deadlock-api.com |
+| Overwatch | OverFast API | Public career profile |
+| Valorant | HenrikDev API | `HENRIK_KEY` |
+| Marvel Rivals | MarvelRivalsAPI | `RIVALS_KEY` |
+| CS2 | Leetify | Leetify account linked to Steam |
+| Apex Legends | Mozambique Here | `APEX_KEY` |
+| Deadlock | deadlock-api | Nothing (rank is an estimate) |
 
-Overwatch (OverFast) needs no key.
+Keys are Cloudflare secrets on the worker (Settings → Variables and Secrets), along with `EDIT_PASSCODE`.
 
-3. Open the `*.workers.dev` URL, press **Settings**, enter everyone's accounts, save, then **Refresh ranks**.
+## Code
 
-## What each player needs
+- `public/` — the page (`index.html`, `styles.css`, `app.js`) and the rank ladders (`ladders.js`)
+- `src/worker.js` — API: `/api/state`, `/api/config`, `/api/refresh`, plus the daily cron
+- `src/providers.js` — one fetch function per tracker; fix it here if a tracker changes
 
-- Overwatch: career profile set to **Public** (Options → Social → Career profile visibility).
-- CS2: a Leetify account linked to Steam, so Premier rating is tracked.
-- Deadlock and CS2: Steam game details public. Use the 64-bit Steam ID (starts with 7656119…).
-- Valorant: Riot ID with tag and the right region.
-- Apex: EA name and platform.
+Pushing to `main` deploys.
 
-## Local dev
+## Run locally
 
 ```
 npm install
-echo 'EDIT_PASSCODE=test' > .dev.vars   # plus any keys
 npx wrangler dev
 ```
 
-Rank ladders live in `public/ladders.js`; each tracker's fetch code is in `src/providers.js`.
+Put keys in a `.dev.vars` file to test lookups locally.
