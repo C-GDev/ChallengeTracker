@@ -134,10 +134,10 @@ function render() {
 function renderNotice() {
   const n = $("notice");
   if (demo) {
-    n.innerHTML = `<p>These ranks and stats are made up, to show how the page looks once it's filled in.</p><a class="btn" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit" href="./">Back to the real page</a>`;
+    n.innerHTML = `<p>These ranks and stats are made up, to show how the page looks once it's filled in.</p><a href="./">Back to the real page</a>`;
   } else if (!anyLinked() && !anyRank()) {
     n.innerHTML = `<p><b>Add everyone's usernames to start.</b> You'll choose a shared passcode the first time you save. Ranks then update by themselves every 3 hours.</p>
-      <div class="notice-actions"><button class="btn primary" data-setup="${esc(players()[0].id)}">Add usernames</button><a href="?demo">See an example</a></div>`;
+      <div class="notice-actions"><button class="textbtn" data-setup="${esc(players()[0].id)}">Add usernames</button><a href="?demo">See an example</a></div>`;
   } else { n.hidden = true; return; }
   n.hidden = false;
 }
@@ -168,36 +168,19 @@ function route() {
 // ---------- overview ----------
 function renderOverview() {
   const live = anyRank();
-  $("facts").hidden = $("lower").hidden = !live;
-  if (live) { renderFacts(); renderMoves(); }
+  $("summary").hidden = $("lower").hidden = !live;
+  if (live) { renderSummary(); renderMoves(); }
   renderBoard();
 }
 
-function renderFacts() {
-  const gs = games(), ps = players();
-  const hits = gs.flatMap((g) => ps.filter((p) => reached(p, g))).length;
-  const done = gs.filter((g) => ps.every((p) => reached(p, g))).length;
-  const week = dayAgo(7);
-  let up = 0, down = 0, seen = false, next = null;
-  for (const g of gs) for (const p of ps) {
-    const e = entry(p, g);
-    if (!hasRank(e)) continue;
-    const before = valueOn(p, g, week);
-    if (before != null) {
-      seen = true;
-      const d = stepOf(g, e.score) - stepOf(g, before);
-      if (d > 0) up++; else if (d < 0) down++;
-    }
-    const gap = goalOf(g) - e.score;
-    if (!reached(p, g) && (!next || gap < next.gap)) next = { gap, p, g, left: toGo(g, e.score) };
-  }
-  const fact = (dt, dd) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`;
-  $("facts").innerHTML = [
-    fact("goals reached", `${hits} <small>of ${gs.length * ps.length}</small>`),
-    fact("games finished by all of you", `${done} <small>of ${gs.length}</small>`),
-    fact("ranks moved in the last 7 days", seen ? `${up} up, ${down} down` : "–"),
-    next ? fact(`closest goal: ${esc(next.p.name)}, ${esc(next.left)}`, esc(next.g.name)) : hits === gs.length * ps.length ? fact("every goal is done", "All reached") : "",
-  ].join("");
+// One plain sentence; everything else is in the board itself.
+function renderSummary() {
+  const slots = games().flatMap((g) => players().map((p) => ({ g, p })));
+  const open = slots.filter(({ g, p }) => !reached(p, g));
+  const next = open.filter(({ g, p }) => hasRank(entry(p, g)))
+    .map((x) => ({ ...x, gap: goalOf(x.g) - entry(x.p, x.g).score })).sort((a, b) => a.gap - b.gap)[0];
+  $("summary").textContent = `${slots.length - open.length} of ${slots.length} goals reached.`
+    + (next ? ` Closest is ${next.p.name} in ${next.g.name}, ${toGo(next.g, entry(next.p, next.g).score)}.` : "");
 }
 
 function renderBoard() {
