@@ -32,11 +32,12 @@ Keys are Cloudflare secrets on the worker (Settings → Variables and Secrets). 
 
 ## When a game changes its ranks
 
-Ladders and who-can-queue-together rules are all in `public/ladders.js`. An unknown rank shows as an error on the page rather than as unranked. Next known change: Apex season 32 (early 2027) adds Emerald and Grandmaster.
+Ladders and who-can-queue-together rules are all in `public/ladders.js`. An unknown rank shows as an error on the page rather than as unranked. Next known change: Apex season 32 (early 2027) adds Emerald and Grandmaster, which will also need icons in `public/ranks/apex/`.
 
 ## Code
 
 - `public/` - the page (`index.html`, `styles.css`, `app.js`), the rank ladders (`ladders.js`) and the `?demo` data (`demo.js`)
+- `public/ranks/` - rank icons, which belong to each game's publisher
 - `src/worker.js` - API: `/api/state`, `/api/config`, `/api/refresh`, `/api/manual`, plus the 3-hourly cron
 - `src/providers.js` - one fetch function per tracker; fix it here if a tracker changes
 - `test/` - `npm test`
