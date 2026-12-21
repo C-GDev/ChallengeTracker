@@ -4,49 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ranked challenge</title>
-<meta name="description" content="Three players, six competitive games, one goal rank each. Live ranked progress tracker.">
+<meta name="description" content="Three players, six competitive games, one goal rank each. Ranked progress dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="band">
-  <div class="wrap">
-    <div class="bar">
-      <span class="mark" id="title">Ranked challenge</span>
-      <div class="actions">
-        <span class="stamp" id="stamp"></span>
-        <button id="refresh" class="btn">Refresh ranks</button>
-        <button id="open-settings" class="btn ghost">Settings</button>
-      </div>
+<header class="top">
+  <div class="wrap top-in">
+    <div>
+      <h1 id="title">Ranked challenge</h1>
+      <p class="muted" id="stamp">Loading…</p>
     </div>
-    <h1 id="headline">Loading the ladder…</h1>
-    <ol class="standings" id="standings"></ol>
+    <div class="actions">
+      <button id="refresh" class="btn primary">Refresh ranks</button>
+      <button id="open-settings" class="btn">Settings</button>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
-  <p class="notice" id="notice" hidden></p>
+  <p class="banner" id="notice" hidden></p>
 
-  <section aria-labelledby="ladder-h">
-    <div class="sec-head">
-      <h2 id="ladder-h">The ladder</h2>
-      <p class="sub">Where each of you sits in every game. The red line is the goal.</p>
-    </div>
-    <div class="ladder" id="ladder"></div>
+  <section aria-label="Standings" class="cards" id="standings">
+    <div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>
   </section>
 
-  <section aria-labelledby="games-h">
-    <div class="sec-head">
-      <h2 id="games-h">Game by game</h2>
-      <p class="sub">Current rank, how far is left, and the trend since tracking began.</p>
+  <section class="panel" aria-labelledby="prog-h">
+    <div class="panel-head">
+      <div>
+        <h2 id="prog-h">Progress by game</h2>
+        <p class="muted">Current rank and distance to each goal.</p>
+      </div>
     </div>
-    <div class="games" id="games"></div>
+    <div class="table-box">
+      <table class="grid" id="grid">
+        <thead id="grid-head"></thead>
+        <tbody id="grid-body"><tr><td colspan="4"><div class="skel line"></div><div class="skel line"></div><div class="skel line"></div></td></tr></tbody>
+      </table>
+    </div>
   </section>
 
-  <footer class="foot">
-    <p>Ranks come from community trackers: OverFast (Overwatch), HenrikDev (Valorant), MarvelRivalsAPI (Marvel Rivals), Leetify (CS2 Premier), Mozambique Here (Apex) and deadlock-api (Deadlock, estimated). A snapshot is saved every day at 09:00 UTC, and Refresh pulls fresh ranks any time.</p>
+  <section class="panel" aria-labelledby="trend-h">
+    <div class="panel-head">
+      <div>
+        <h2 id="trend-h">Trend</h2>
+        <p class="muted" id="trend-sub">Rank over time. Dashed line is the goal.</p>
+      </div>
+      <div class="filters">
+        <label class="sr" for="trend-game">Game</label>
+        <select id="trend-game" class="select"></select>
+        <div class="seg" role="group" aria-label="Time range">
+          <button type="button" data-range="7" aria-pressed="false">7d</button>
+          <button type="button" data-range="30" aria-pressed="true">30d</button>
+          <button type="button" data-range="0" aria-pressed="false">All</button>
+        </div>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="chart-box"><svg id="chart" role="img" aria-labelledby="chart-sum"></svg></div>
+    <p class="muted small" id="chart-sum"></p>
+  </section>
+
+  <footer class="foot muted small">
+    Ranks come from community trackers: OverFast (Overwatch), HenrikDev (Valorant), MarvelRivalsAPI (Marvel Rivals), Leetify (CS2 Premier), Mozambique Here (Apex) and deadlock-api (Deadlock, estimated). A snapshot is saved daily at 09:00 UTC; Refresh pulls new ranks any time.
   </footer>
 </main>
 
@@ -60,18 +82,16 @@
     </div>
     <div class="dlg-body">
       <label class="field">Challenge name <input id="f-title" maxlength="60"></label>
-
       <h3>Players</h3>
       <div class="tabs" role="tablist" id="player-tabs"></div>
       <div id="player-panel"></div>
-
       <h3>Goals</h3>
       <div class="goal-grid" id="goal-grid"></div>
     </div>
     <div class="dlg-foot">
       <label class="field pass" id="pass-wrap">Edit passcode <input id="f-pass" type="password" autocomplete="off"></label>
       <p class="err" id="settings-err" role="alert"></p>
-      <button type="submit" class="btn solid" id="save">Save</button>
+      <button type="submit" class="btn primary" id="save">Save</button>
     </div>
   </form>
 </dialog>
