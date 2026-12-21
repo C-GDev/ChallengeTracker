@@ -91,7 +91,7 @@ export const GAMES = [
 ];
 
 // Games with rank icons in public/ranks/<game>/. "div" has one per division, "tier" one per tier.
-const ICONS = { ow: "tier", val: "div", apex: "div", dl: "div" };
+const ICONS = { ow: "tier", val: "div", mr: "tier", apex: "div", dl: "div" };
 export function iconFor(g, score) {
   if (score == null || !ICONS[g.id]) return null;
   const s = g.steps[Math.max(0, Math.min(g.steps.length - 1, Math.floor(score)))];
