@@ -182,7 +182,8 @@ code{font:inherit}
   .row.hd{display:none}
   .row{grid-template-columns:1fr auto;gap:14px 16px;padding:22px 0}
   .row .goal-cell{grid-column:2;grid-row:1}
-  .row .cell{grid-column:1/-1;grid-row:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center}
+  .row .cell{grid-column:1/-1;grid-row:auto;display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:0 12px;align-items:center}
+  .row .rank:not(:has(.icon)),.row .none{padding-left:44px}
   .row .who{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .row .bar,.row .cell>.note{grid-column:1/-1}
   .row .bar{margin:6px 0 5px}
