@@ -22,7 +22,7 @@ function defaultConfig() {
 
 async function load(env) {
   const s = (await env.DB.get(KEY, "json")) || {};
-  return { config: s.config || defaultConfig(), latest: s.latest || {}, history: s.history || {}, refreshedAt: s.refreshedAt || null };
+  return { config: s.config || defaultConfig(), latest: s.latest || {}, history: s.history || {}, stats: s.stats || {}, refreshedAt: s.refreshedAt || null };
 }
 const save = (env, s) => env.DB.put(KEY, JSON.stringify(s));
 
@@ -61,7 +61,7 @@ async function refresh(env, onlyPlayer) {
       jobs.push(
         PROVIDERS[g.id](acc, env).then(
           (r) => ({ p: p.id, g: g.id, ok: true, ...r }),
-          (e) => ({ p: p.id, g: g.id, ok: false, error: e.message || "Lookup failed" }),
+          (e) => ({ p: p.id, g: g.id, ok: false, error: e.message || "Lookup failed", stats: e.stats || null }),
         ),
       );
     }
@@ -70,7 +70,11 @@ async function refresh(env, onlyPlayer) {
   for (const r of results) {
     s.latest[r.p] ||= {};
     const prev = s.latest[r.p][r.g];
-    if (r.ok) {
+    if (r.stats) ((s.stats[r.p] ||= {})[r.g] = { ...r.stats, at: now.toISOString() });
+    if (r.ok && r.manualOnly) {
+      // rating is typed in by hand (CS2 without Leetify): keep it, clear any old error
+      if (prev) { delete prev.error; delete prev.errorAt; }
+    } else if (r.ok) {
       const peak = Math.max(r.score, prev?.peak ?? -1);
       s.latest[r.p][r.g] = { score: r.score, label: r.label, detail: r.detail || null, peak, at: now.toISOString() };
       s.history[r.p] ||= {};
@@ -83,6 +87,27 @@ async function refresh(env, onlyPlayer) {
     }
   }
   s.refreshedAt = now.toISOString();
+  await save(env, s);
+  return s;
+}
+
+// Save a rank typed in by hand (used for CS2 Premier when Leetify isn't set up).
+async function manual(env, body) {
+  const s = await load(env);
+  const g = GAMES.find((x) => x.id === body.game);
+  const p = s.config.players.find((x) => x.id === body.player);
+  if (!g || !p || !g.numeric) throw new Error("Unknown player or game");
+  const rating = Math.round(Number(body.rating));
+  if (!(rating >= 1000 && rating <= g.max)) throw new Error(`Enter a rating between 1,000 and ${g.max.toLocaleString("en-US")}`);
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10);
+  const score = rating / 1000;
+  s.latest[p.id] ||= {};
+  const prev = s.latest[p.id][g.id];
+  s.latest[p.id][g.id] = { score, label: rating.toLocaleString("en-US"), detail: "entered by hand", peak: Math.max(score, prev?.peak ?? -1), at: now.toISOString() };
+  s.history[p.id] ||= {};
+  const h = (s.history[p.id][g.id] ||= []);
+  if (h.length && h[h.length - 1][0] === day) h[h.length - 1][1] = score; else h.push([day, score]);
   await save(env, s);
   return s;
 }
@@ -110,8 +135,18 @@ export default {
         const ids = new Set(s.config.players.map((p) => p.id));
         for (const k of Object.keys(s.latest)) if (!ids.has(k)) delete s.latest[k];
         for (const k of Object.keys(s.history)) if (!ids.has(k)) delete s.history[k];
+        for (const k of Object.keys(s.stats)) if (!ids.has(k)) delete s.stats[k];
         await save(env, s);
         return json({ ...s, passcodeRequired: !!env.EDIT_PASSCODE });
+      }
+      if (url.pathname === "/api/manual" && req.method === "POST") {
+        if (!authorized(req, env)) return json({ error: "Wrong passcode" }, 401);
+        try {
+          const s = await manual(env, await req.json());
+          return json({ ...s, passcodeRequired: !!env.EDIT_PASSCODE });
+        } catch (e) {
+          return json({ error: e.message }, 400);
+        }
       }
       if (url.pathname === "/api/refresh" && req.method === "POST") {
         const cur = await load(env);
