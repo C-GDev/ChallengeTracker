@@ -4,129 +4,133 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ranked challenge</title>
-<meta name="description" content="Three players, six competitive games, one goal rank each. Ranked progress dashboard.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta name="description" content="Three players, six ranked games, one goal rank in each.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap top-in">
-    <div>
-      <h1 id="title">Ranked challenge</h1>
-      <p class="muted" id="stamp">Loading…</p>
-    </div>
-    <div class="actions">
-      <button id="refresh" class="btn primary">Refresh ranks</button>
-      <button id="open-settings" class="btn">Settings</button>
-    </div>
+<header class="wrap top">
+  <a class="title" id="title" href="#">Ranked challenge</a>
+  <div class="actions">
+    <p class="stamp" id="stamp" role="status">Loading…</p>
+    <button id="refresh" class="btn">Refresh</button>
+    <button id="open-settings" class="btn">Settings</button>
   </div>
+  <nav class="games" id="games" aria-label="Games"></nav>
 </header>
 
 <main class="wrap">
-  <p class="banner" id="notice" hidden></p>
+  <div class="notice" id="notice" hidden></div>
 
   <div id="overview" class="view">
-
-  <section aria-label="Standings" class="cards" id="standings">
-    <div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>
-  </section>
-
-  <section class="panel" aria-labelledby="prog-h">
-    <div class="panel-head">
-      <div>
-        <h2 id="prog-h">Progress by game</h2>
-        <p class="muted">Current rank and distance to each goal.</p>
-      </div>
+    <h1 class="sr">Overview</h1>
+    <dl class="facts" id="facts" hidden></dl>
+    <div class="board" id="board" role="table" aria-label="Rank and distance to the goal, per game and player">
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div>
     </div>
-    <div class="table-box">
-      <table class="grid" id="grid">
-        <thead id="grid-head"></thead>
-        <tbody id="grid-body"><tr><td colspan="4"><div class="skel line"></div><div class="skel line"></div><div class="skel line"></div></td></tr></tbody>
-      </table>
+    <div class="lower" id="lower" hidden>
+      <div id="trend-home"></div>
+      <section aria-labelledby="moves-h">
+        <h2 id="moves-h">Latest rank changes</h2>
+        <ol class="moves" id="moves"></ol>
+      </section>
     </div>
-  </section>
-
   </div>
 
   <div id="game-view" class="view" hidden>
-    <div class="crumbs"><a href="#" id="back">← All games</a></div>
     <div class="game-head">
-      <h2 id="g-title"></h2>
-      <p class="muted" id="g-goal"></p>
+      <h1 id="g-title" tabindex="-1"></h1>
+      <p id="g-goal"></p>
     </div>
-    <section class="cards three" id="g-ranks" aria-label="Current ranks"></section>
-    <section class="panel" id="g-manual" hidden aria-labelledby="g-manual-h">
-      <div class="panel-head"><div><h2 id="g-manual-h">Update Premier rating</h2>
-        <p class="muted">Valve doesn't share Premier ratings, so type yours in after a session. Players with Leetify update on their own.</p></div></div>
+    <div class="ranks" id="g-ranks"></div>
+    <section id="g-manual" hidden aria-labelledby="g-manual-h">
+      <h2 id="g-manual-h">Update a Premier rating</h2>
+      <p class="muted">Valve doesn't share Premier ratings, so type yours in after a session. Anyone signed up with Leetify can update automatically instead.</p>
       <form class="manual" id="manual-form">
         <label class="field">Player <select id="m-player"></select></label>
-        <label class="field">Rating <input id="m-rating" type="number" inputmode="numeric" min="1000" max="35000" step="1" placeholder="e.g. 13450" required></label>
+        <label class="field">Rating <input id="m-rating" type="number" inputmode="numeric" min="1000" max="35000" step="1" placeholder="13450" required></label>
         <label class="field" id="m-pass-wrap">Passcode <input id="m-pass" type="password" autocomplete="off"></label>
         <button class="btn primary" id="m-save" type="submit">Save rating</button>
         <p class="err" id="m-err" role="alert"></p>
       </form>
     </section>
-    <section class="panel" aria-labelledby="g-stats-h">
-      <div class="panel-head"><div><h2 id="g-stats-h">Stats</h2><p class="muted" id="g-stats-sub"></p></div></div>
-      <div class="table-box"><table class="grid stat-grid" id="g-stats"></table></div>
+    <section aria-labelledby="g-stats-h">
+      <h2 id="g-stats-h">Stats</h2>
+      <p class="muted" id="g-stats-sub"></p>
+      <div class="scroll" id="g-stats"></div>
     </section>
-    <div id="g-lists"></div>
-    <section class="panel" id="g-recent-wrap" hidden aria-labelledby="g-recent-h">
-      <div class="panel-head"><div><h2 id="g-recent-h"></h2><p class="muted">Most recent first.</p></div>
+    <div id="trend-game-page"></div>
+    <div id="g-lists" class="view"></div>
+    <section id="g-recent-wrap" hidden aria-labelledby="g-recent-h">
+      <div class="head"><h2 id="g-recent-h"></h2>
         <div class="seg" role="group" aria-label="Player" id="g-recent-tabs"></div></div>
-      <div class="table-box"><table class="grid recent" id="g-recent"></table></div>
+      <div class="scroll" id="g-recent"></div>
     </section>
-    <div id="g-trend-slot"></div>
   </div>
 
-  <section class="panel" aria-labelledby="trend-h" id="trend-panel">
-    <div class="panel-head">
-      <div>
-        <h2 id="trend-h">Trend</h2>
-        <p class="muted" id="trend-sub">Rank over time. Dashed line is the goal.</p>
-      </div>
+  <section aria-labelledby="trend-h" id="trend" hidden>
+    <div class="head">
+      <h2 id="trend-h">Rank over time</h2>
       <div class="filters">
-        <label class="sr" for="trend-game">Game</label>
-        <select id="trend-game" class="select"></select>
-        <div class="seg" role="group" aria-label="Time range">
-          <button type="button" data-range="7" aria-pressed="false">7d</button>
-          <button type="button" data-range="30" aria-pressed="true">30d</button>
+        <select id="trend-pick" aria-label="Game shown in the chart"></select>
+        <div class="seg" role="group" aria-label="Time range" id="ranges">
+          <button type="button" data-range="7" aria-pressed="false">7 days</button>
+          <button type="button" data-range="30" aria-pressed="true">30 days</button>
           <button type="button" data-range="0" aria-pressed="false">All</button>
         </div>
       </div>
     </div>
     <div class="legend" id="legend"></div>
-    <div class="chart-box"><svg id="chart" role="img" aria-labelledby="chart-sum"></svg></div>
-    <p class="muted small" id="chart-sum"></p>
+    <svg id="chart" role="img" aria-labelledby="chart-sum"></svg>
+    <p class="sr" id="chart-sum"></p>
+    <details id="chart-data"><summary>Show as a table</summary><div class="scroll" id="chart-table"></div></details>
   </section>
-
-  <footer class="foot muted small">
-    Ranks come from community trackers: OverFast (Overwatch), HenrikDev (Valorant), MarvelRivalsAPI (Marvel Rivals), Leetify (CS2 Premier), Mozambique Here (Apex) and deadlock-api (Deadlock, estimated). A snapshot is saved daily at 09:00 UTC; Refresh pulls new ranks any time.
-  </footer>
 </main>
 
-<div class="tip" id="tip" role="tooltip" hidden></div>
+<footer class="wrap foot">
+  Ranks update every 3 hours from community trackers: OverFast, HenrikDev, MarvelRivalsAPI, Steam, Leetify, Mozambique Here and deadlock-api.
+</footer>
+
+<div class="tip" id="tip" hidden></div>
 
 <dialog id="settings" aria-labelledby="settings-h">
-  <form id="settings-form" method="dialog">
-    <div class="dlg-head">
-      <h2 id="settings-h">Settings</h2>
-      <button type="button" class="x" id="close-settings" aria-label="Close settings">×</button>
-    </div>
+  <form id="unlock-form" hidden>
+    <div class="dlg-head"><h2>Settings</h2><button type="button" class="x" data-close aria-label="Close settings">×</button></div>
     <div class="dlg-body">
-      <label class="field">Challenge name <input id="f-title" maxlength="60"></label>
-      <h3>Players</h3>
-      <div class="tabs" role="tablist" id="player-tabs"></div>
-      <div id="player-panel"></div>
-      <h3>Goals</h3>
-      <div class="goal-grid" id="goal-grid"></div>
+      <label class="field">Passcode <input id="u-pass" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="u-err" role="alert"></p>
+    </div>
+    <div class="dlg-foot"><button class="btn primary" type="submit">Open settings</button></div>
+  </form>
+  <form id="settings-form" hidden novalidate>
+    <div class="dlg-head"><h2 id="settings-h">Settings</h2><button type="button" class="x" data-close aria-label="Close settings">×</button></div>
+    <div class="dlg-body">
+      <section>
+        <h3>Players</h3>
+        <div class="seg" role="group" aria-label="Player" id="player-tabs"></div>
+        <div id="player-panel" class="stack"></div>
+      </section>
+      <section>
+        <h3>Goals</h3>
+        <div id="goal-list" class="goal-list"></div>
+      </section>
+      <section>
+        <h3>Trackers</h3>
+        <ul class="sources" id="sources"></ul>
+        <p class="muted">Keys are added in Cloudflare: open the ranked-challenge worker, then Settings, Variables and Secrets. Pick the Secret type.</p>
+      </section>
+      <section>
+        <h3>Challenge name</h3>
+        <label class="field"><span class="sr">Challenge name</span><input id="f-title" maxlength="60"></label>
+      </section>
     </div>
     <div class="dlg-foot">
-      <label class="field pass" id="pass-wrap">Edit passcode <input id="f-pass" type="password" autocomplete="off"></label>
+      <label class="field" id="new-pass-wrap">Choose a passcode, and share it with your group
+        <input id="f-newpass" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters"></label>
       <p class="err" id="settings-err" role="alert"></p>
-      <button type="submit" class="btn primary" id="save">Save</button>
+      <button type="submit" class="btn primary" id="save">Save and refresh</button>
     </div>
   </form>
 </dialog>

@@ -10,7 +10,12 @@
   "assets": { "directory": "./public", "binding": "ASSETS" },
   // No id: Wrangler creates the namespace on first deploy.
   "kv_namespaces": [{ "binding": "DB" }],
-  // Daily rank snapshot at 09:00 UTC. Refresh in the page any time.
-  "triggers": { "crons": ["0 9 * * *"] },
+  "ratelimits": [
+    // Passcode tries per visitor, and refreshes for everyone together.
+    { "name": "GUESSES", "namespace_id": "4101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "REFRESHES", "namespace_id": "4102", "simple": { "limit": 2, "period": 60 } }
+  ],
+  // Pull ranks every 3 hours. Refresh in the page works any time.
+  "triggers": { "crons": ["0 */3 * * *"] },
   "observability": { "enabled": true }
 }
