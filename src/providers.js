@@ -32,15 +32,15 @@ async function getJSON(url, headers = {}) {
   try {
     res = await fetch(url, { headers: { Accept: "application/json, */*;q=0.5", ...UA, ...headers }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
-    throw new Error("Tracker unreachable, try again later");
+    throw new Error("Tracker unreachable");
   }
   const text = await res.text();
   let body;
   try { body = JSON.parse(text); } catch { body = null; }
   if (!res.ok) {
-    if (res.status === 429) throw new Error("Tracker is busy, try again in a few minutes");
-    if (res.status >= 500) throw new Error("Tracker is down, try again later");
-    if (res.status === 401 || res.status === 403) throw new Error("Tracker refused the API key");
+    if (res.status === 429) throw new Error("Tracker busy");
+    if (res.status >= 500) throw new Error("Tracker down");
+    if (res.status === 401 || res.status === 403) throw new Error("API key refused");
     const msg = body?.error?.message || body?.error || body?.message || body?.errors?.[0]?.message || body?.Error || `HTTP ${res.status}`;
     const err = new Error(res.status === 404 ? "Player not found" : String(msg).slice(0, 120));
     err.status = res.status;
@@ -54,15 +54,15 @@ async function getJSON(url, headers = {}) {
 const soft = (p) => p.catch(() => null);
 
 function needKey(env, name) {
-  if (!env[name]) throw new Error("Tracker key not added yet");
+  if (!env[name]) throw new Error("API key missing");
   return env[name];
 }
 
 const ranked = (g, score, detail, stats) => ({ status: "ranked", score, label: labelFor(g, score), detail, stats });
-const unranked = (stats, note = "Not ranked this season") => ({ status: "unranked", note, stats });
+const unranked = (stats, note = "") => ({ status: "unranked", note, stats });
 
 function need(v, what) {
-  if (!v || !String(v).trim()) throw new Error(`Add ${what} in Settings`);
+  if (!v || !String(v).trim()) throw new Error(`Missing ${what}`);
   return String(v).trim();
 }
 
@@ -80,7 +80,7 @@ const signed = (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${n(v)}`);
 // Steam64 -> Steam32 account id (Deadlock uses the 32-bit id).
 const STEAM_BASE = 76561197960265728n;
 function steam32(id64) {
-  if (!/^7656\d{13}$/.test(id64)) throw new Error("Steam ID isn't valid, check Settings");
+  if (!/^7656\d{13}$/.test(id64)) throw new Error("Invalid Steam ID");
   return (BigInt(id64) - STEAM_BASE).toString();
 }
 
@@ -105,7 +105,7 @@ async function overwatch(acc) {
     getJSON(`https://overfast-api.tekrop.fr/players/${tag}/summary`),
     soft(getJSON(`https://overfast-api.tekrop.fr/players/${tag}/stats/summary?gamemode=competitive`)),
   ]);
-  if (data.privacy === "private") throw new Error("Career profile is private");
+  if (data.privacy === "private") throw new Error("Private profile");
   const comp = data.competitive || {};
   let best = null;
   const roleRanks = [];
@@ -158,7 +158,7 @@ async function overwatch(acc) {
 async function valorant(acc, env) {
   const g = game("val");
   const [name, tag] = need(acc.riotId, "a Riot ID").split("#");
-  if (!tag) throw new Error("Riot ID needs a #tag");
+  if (!tag) throw new Error("Riot ID missing #tag");
   const region = (acc.region || "na").toLowerCase();
   const auth = { Authorization: needKey(env, "HENRIK_KEY") };
   const who = `${region}/pc/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`;
@@ -245,7 +245,7 @@ async function rivals(acc, env) {
   // This tracker only re-reads a player when asked, at most every 30 minutes. The new
   // numbers arrive a few minutes later, so the next refresh picks them up.
   await soft(getJSON(`${url}/update`, auth));
-  if (data.isPrivate || data.player?.isPrivate) throw new Error("Rivals profile is private");
+  if (data.isPrivate || data.player?.isPrivate) throw new Error("Private profile");
   const score = rivalsScore(g, data.player);
 
   const R = data.overall_stats?.ranked || {};

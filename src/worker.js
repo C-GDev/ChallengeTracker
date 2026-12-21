@@ -78,14 +78,14 @@ async function checkPasscode(req, env) {
 
 async function requirePasscode(req, env) {
   const ip = req.headers.get("cf-connecting-ip") || "local";
-  if (env.GUESSES && !(await env.GUESSES.limit({ key: ip })).success) throw new HttpError(429, "Too many tries, wait a minute");
+  if (env.GUESSES && !(await env.GUESSES.limit({ key: ip })).success) throw new HttpError(429, "Too many tries");
   const r = await checkPasscode(req, env);
   if (r === "wrong") throw new HttpError(401, "Wrong passcode");
   return r;
 }
 
 async function setPasscode(env, pass) {
-  if (typeof pass !== "string" || pass.trim().length < MIN_PASSCODE) throw new HttpError(400, `Choose a passcode with at least ${MIN_PASSCODE} characters`);
+  if (typeof pass !== "string" || pass.trim().length < MIN_PASSCODE) throw new HttpError(400, `Passcode: at least ${MIN_PASSCODE} characters`);
   const salt = crypto.randomUUID();
   await env.DB.put("auth", JSON.stringify({ salt, hash: await digest(salt, pass) }));
 }
@@ -108,13 +108,13 @@ async function clean(input) {
     }
     for (const [id, key, what] of [["ow", "battletag", "BattleTag"], ["val", "riotId", "Riot ID"]]) {
       const v = accounts[id][key];
-      if (v && !/^[^#]+#[^#]+$/.test(v)) throw new HttpError(400, `${name}'s ${what} needs the part after the #`);
+      if (v && !/^[^#]+#[^#]+$/.test(v)) throw new HttpError(400, `${name}: ${what} is missing its #tag`);
     }
     // One Steam account covers CS2 and Deadlock.
     const steam = accounts.cs.steamId || accounts.dl.steamId;
     if (steam) {
       const id = await resolveSteam(steam);
-      if (!id) throw new HttpError(400, `Couldn't find ${name}'s Steam profile. Paste the 17-digit Steam ID instead.`);
+      if (!id) throw new HttpError(400, `${name}: Steam profile not found, use the 17-digit ID`);
       accounts.cs.steamId = accounts.dl.steamId = id;
     }
     return { id: b.id, name, accounts };
@@ -214,14 +214,14 @@ async function refresh(env) {
 
 // Save a rating typed in by hand (CS2 Premier, when Leetify isn't set up).
 async function manual(req, env) {
-  if ((await requirePasscode(req, env)) === "unset") throw new HttpError(403, "Open Settings and choose a passcode first");
+  if ((await requirePasscode(req, env)) === "unset") throw new HttpError(403, "Set a passcode in Settings first");
   const body = await req.json().catch(() => ({}));
   const config = await loadConfig(env);
   const g = GAMES.find((x) => x.id === body.game);
   const p = config.players.find((x) => x.id === body.player);
   if (!g?.numeric || !p) throw new HttpError(400, "Unknown player or game");
   const rating = Math.round(Number(body.rating));
-  if (!(rating >= 1000 && rating <= g.max)) throw new HttpError(400, `Enter a rating between 1,000 and ${g.max.toLocaleString("en-US")}`);
+  if (!(rating >= 1000 && rating <= g.max)) throw new HttpError(400, `Rating: 1,000 to ${g.max.toLocaleString("en-US")}`);
   const data = await loadData(env);
   record(data, p.id, g.id, { score: rating / 1000, label: rating.toLocaleString("en-US"), detail: "Typed in" }, new Date());
   await saveData(env, data);
@@ -230,7 +230,7 @@ async function manual(req, env) {
 
 // ---------- routes ----------
 async function api(req, env, path) {
-  if (!env.DB) throw new HttpError(503, "This preview has no saved ranks, add ?demo to the address to look around");
+  if (!env.DB) throw new HttpError(503, "No saved ranks in previews");
   switch (`${req.method} ${path}`) {
     case "GET /api/state":
       return publicState(env, await loadConfig(env), await loadData(env));
@@ -250,7 +250,7 @@ async function api(req, env, path) {
       // Right after a settings save the page sends the passcode, which skips the wait.
       const trusted = req.headers.has("x-passcode") && (await requirePasscode(req, env)) === "ok";
       if (!trusted && (recent || (env.REFRESHES && !(await env.REFRESHES.limit({ key: "all" })).success))) {
-        return { ...(await publicState(env, await loadConfig(env), data)), note: "Already refreshed in the last minute" };
+        return { ...(await publicState(env, await loadConfig(env), data)), note: "Already up to date" };
       }
       const r = await refresh(env);
       return publicState(env, r.config, r.data);
@@ -268,7 +268,7 @@ export default {
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       console.error(e);
-      return json({ error: "Something went wrong on the server" }, 500);
+      return json({ error: "Server error" }, 500);
     }
   },
 

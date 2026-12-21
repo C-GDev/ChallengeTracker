@@ -153,26 +153,26 @@ export function partyCheck(g, scores) {
   const size = scores.length;
   if (size < 2) return null;
   // Deadlock ranked: two players at most, whatever the ranks.
-  if (g.id === "dl" && size > 2) return { ok: false, text: "No, ranked is duo at most" };
+  if (g.id === "dl" && size > 2) return { ok: false, text: "Duo only" };
   if (scores.some((s) => s == null)) return null;
   const lo = Math.min(...scores), hi = Math.max(...scores);
   const at = (tier) => g.steps.findIndex((s) => s.tier === tier);
   const tierNo = (s) => tierMarks(g).filter((m) => m.at <= s).length;
   const span = Math.floor(hi) - Math.floor(lo);
   const together = { ok: true, text: "Yes" };
-  const apart = { ok: false, text: "No, ranks too far apart" };
+  const apart = { ok: false, text: "Too far apart" };
   switch (g.id) {
     case "val": {
-      if (size > 2 && hi >= at("Immortal")) return { ok: false, text: "No, Immortal can't queue as three" };
+      if (size > 2 && hi >= at("Immortal")) return { ok: false, text: "Duo only at Immortal" };
       const cap = lo < at("Silver") ? at("Gold") : lo < at("Gold") ? at("Platinum") : lo < at("Platinum") ? at("Diamond") : null;
       return (cap == null ? span <= 3 : hi < cap) ? together : apart;
     }
     case "mr":
-      if (size > 2 && hi >= at("Eternity")) return { ok: false, text: "No, Eternity is duo at most" };
+      if (size > 2 && hi >= at("Eternity")) return { ok: false, text: "Duo only at Eternity" };
       return hi < at("Platinum") || span <= 3 ? together : apart;
     case "apex": return tierNo(hi) - tierNo(lo) <= 2 ? together : apart;
     case "ow":
-      if (span > 5) return { ok: true, text: "Yes, with slower queues" };
+      if (span > 5) return { ok: true, text: "Yes, slower" };
       return hi < at("Master") ? together : null;
     default: return null;
   }

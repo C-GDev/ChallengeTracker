@@ -44,7 +44,7 @@ test("Valorant: rank, RR and match stats", async () => {
 test("Valorant: no rank this act is not an error; no key is", async () => {
   mock([["/v3/mmr/", { data: { current: { tier: { id: 0 } } } }]]);
   assert.equal((await PROVIDERS.val({ riotId: "Me#NA1" }, { HENRIK_KEY: "k" })).status, "unranked");
-  await assert.rejects(PROVIDERS.val({ riotId: "Me#NA1" }, {}), /key not added/);
+  await assert.rejects(PROVIDERS.val({ riotId: "Me#NA1" }, {}), /API key missing/);
 });
 
 test("Marvel Rivals: rank text, level fallback, text play time, and asks for an update", async () => {
@@ -80,7 +80,7 @@ test("Deadlock: progress inside the subrank, and an outage isn't 'unranked'", as
   assert.equal(r.label, "Sentinel 6"); assert.equal(r.detail, "835 / 1,500 points");
   mock([["/rank", { error: "x" }, 503]]);
   await assert.rejects(PROVIDERS.dl(id, {}), /down/);
-  await assert.rejects(PROVIDERS.dl({ steamId: "nope" }, {}), /isn't valid/);
+  await assert.rejects(PROVIDERS.dl({ steamId: "nope" }, {}), /Invalid Steam ID/);
 });
 
 test("Steam ids from whatever gets pasted", async () => {

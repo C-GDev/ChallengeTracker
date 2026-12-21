@@ -36,10 +36,9 @@ Ladders and who-can-queue-together rules are all in `public/ladders.js`. An unkn
 
 ## Code
 
-- `public/` - the page (`index.html`, `styles.css`, `app.js`) the rank ladders (`ladders.js`) and the `?demo` data (`demo.js`)
+- `public/` - the page (`index.html`, `styles.css`, `app.js`), the rank ladders (`ladders.js`) and the `?demo` data (`demo.js`)
 - `src/worker.js` - API: `/api/state`, `/api/config`, `/api/refresh`, `/api/manual`, plus the 3-hourly cron
 - `src/providers.js` - one fetch function per tracker; fix it here if a tracker changes
-
 - `test/` - `npm test`
 
 Pushing to `main` deploys.

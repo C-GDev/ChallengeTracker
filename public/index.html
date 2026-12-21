@@ -27,15 +27,14 @@
 
   <div id="overview" class="view">
     <h1 class="sr">Overview</h1>
-    <p id="summary" hidden></p>
     <div class="board" id="board" role="table" aria-label="Rank and distance to the goal, per game and player">
       <div class="skel"></div><div class="skel"></div><div class="skel"></div>
     </div>
     <div class="lower" id="lower" hidden>
       <div id="trend-home"></div>
       <section aria-labelledby="moves-h">
-        <h2 id="moves-h">Latest rank changes</h2>
-        <ol class="moves" id="moves"></ol>
+        <h2 id="moves-h">Rank changes</h2>
+        <div class="scroll" id="moves"></div>
       </section>
     </div>
   </div>
@@ -43,20 +42,19 @@
   <div id="game-view" class="view" hidden>
     <div class="game-head">
       <h1 id="g-title" tabindex="-1"></h1>
-      <p id="g-goal"></p>
+      <dl class="facts" id="g-goal"></dl>
     </div>
     <section aria-label="Ranks and stats">
       <div class="scroll" id="g-stats"></div>
-      <p id="g-stats-sub" hidden>Lifetime stats need the Steam key (see Trackers in Settings), and each player's Steam game details set to public.</p>
+      <p class="muted" id="g-stats-sub" hidden>Lifetime stats: Steam key and public game details required</p>
     </section>
     <section id="g-manual" hidden aria-labelledby="g-manual-h">
-      <h2 id="g-manual-h">Update a Premier rating</h2>
-      <p>Valve doesn't share Premier ratings, so type yours in after a session. Anyone signed up with Leetify can update automatically instead.</p>
+      <h2 id="g-manual-h">Update rating</h2>
       <form class="manual" id="manual-form">
         <label class="field">Player <select id="m-player"></select></label>
         <label class="field">Rating <input id="m-rating" type="number" inputmode="numeric" min="1000" max="35000" step="1" placeholder="13450" required></label>
         <label class="field" id="m-pass-wrap">Passcode <input id="m-pass" type="password" autocomplete="off"></label>
-        <button class="btn" id="m-save" type="submit">Save rating</button>
+        <button class="btn" id="m-save" type="submit">Save</button>
         <p class="err" id="m-err" role="alert"></p>
       </form>
     </section>
@@ -69,7 +67,7 @@
 
   <section aria-labelledby="trend-h" id="trend" hidden>
     <div class="head">
-      <h2 id="trend-h">Rank over time</h2>
+      <h2 id="trend-h">History</h2>
       <div class="filters">
         <select id="trend-pick" aria-label="Game shown in the chart"></select>
         <div class="seg" role="group" aria-label="Time range" id="ranges">
@@ -82,12 +80,12 @@
     <div class="legend" id="legend"></div>
     <svg id="chart" role="img" aria-labelledby="chart-sum"></svg>
     <p class="sr" id="chart-sum"></p>
-    <details id="chart-data"><summary>Show as a table</summary><div class="scroll" id="chart-table"></div></details>
+    <details id="chart-data"><summary>Table</summary><div class="scroll" id="chart-table"></div></details>
   </section>
 </main>
 
 <footer class="wrap foot">
-  Ranks update every 3 hours from community trackers: OverFast, HenrikDev, MarvelRivalsAPI, Steam, Leetify, Mozambique Here and deadlock-api.
+  Data: OverFast, HenrikDev, MarvelRivalsAPI, Steam, Leetify, Mozambique Here, deadlock-api
 </footer>
 
 <div class="tip" id="tip" hidden></div>
@@ -99,7 +97,7 @@
       <label class="field">Passcode <input id="u-pass" type="password" autocomplete="current-password" required></label>
       <p class="err" id="u-err" role="alert"></p>
     </div>
-    <div class="dlg-foot"><button class="btn" type="submit">Open settings</button></div>
+    <div class="dlg-foot"><button class="btn" type="submit">Open</button></div>
   </form>
   <form id="settings-form" hidden novalidate>
     <div class="dlg-head"><h2 id="settings-h">Settings</h2><button type="button" class="x" data-close aria-label="Close settings">×</button></div>
@@ -116,7 +114,7 @@
       <section>
         <h3>Trackers</h3>
         <ul class="sources" id="sources"></ul>
-        <p class="muted">Keys are added in Cloudflare: open the ranked-challenge worker, then Settings, Variables and Secrets. Pick the Secret type.</p>
+        <p class="muted">Add keys: Cloudflare / ranked-challenge / Settings / Variables and Secrets</p>
       </section>
       <section>
         <h3>Challenge name</h3>
@@ -124,10 +122,10 @@
       </section>
     </div>
     <div class="dlg-foot">
-      <label class="field" id="new-pass-wrap">Choose a passcode, and share it with your group
+      <label class="field" id="new-pass-wrap">New shared passcode
         <input id="f-newpass" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters"></label>
       <p class="err" id="settings-err" role="alert"></p>
-      <button type="submit" class="btn" id="save">Save and refresh</button>
+      <button type="submit" class="btn" id="save">Save</button>
     </div>
   </form>
 </dialog>

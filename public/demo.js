@@ -53,8 +53,8 @@ export function demoState() {
     });
   });
   // one of each unusual state
-  latest.p3.mr = { unranked: true, note: "Not ranked this season", last: "Diamond III", at: now.toISOString() };
-  latest.p1.apex = { ...latest.p1.apex, error: "Tracker is down, try again later", errorAt: now.toISOString() };
+  latest.p3.mr = { unranked: true, note: "", last: "Diamond III", at: now.toISOString() };
+  latest.p1.apex = { ...latest.p1.apex, error: "Tracker down", errorAt: now.toISOString() };
   return {
     config: { title: "Ranked challenge", players, goals: Object.fromEntries(GAMES.map((g) => [g.id, g.defaultGoal])), enabled: {} },
     latest, history, stats, refreshedAt: now.toISOString(), passcodeSet: true,

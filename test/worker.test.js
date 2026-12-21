@@ -73,7 +73,7 @@ test("refresh without the passcode is limited to once a minute", async () => {
   await call("POST", "/api/config", { body: { config: cfg({ ow: { battletag: "A#1" } }), newPasscode: "hunter22" } });
   let n = 0; globalThis.fetch = async (u) => { n++; return overwatch("gold", 2)(u); };
   await call("POST", "/api/refresh"); const first = n;
-  assert.match((await call("POST", "/api/refresh?player=p1")).body.note, /last minute/);
+  assert.match((await call("POST", "/api/refresh?player=p1")).body.note, /up to date/);
   assert.equal(n, first);
 });
 
@@ -87,5 +87,5 @@ test("data saved by the first version still loads", async () => {
 test("bad input gets a clear message", async () => {
   const { call } = setup();
   const r = await call("POST", "/api/config", { body: { config: cfg({ val: { riotId: "NoTag" } }), newPasscode: "hunter22" } });
-  assert.equal(r.status, 400); assert.match(r.body.error, /Ann's Riot ID/);
+  assert.equal(r.status, 400); assert.match(r.body.error, /Ann: Riot ID/);
 });

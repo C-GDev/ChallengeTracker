@@ -65,8 +65,7 @@ function toGo(g, score) {
   const gap = goalOf(g) - score;
   if (gap <= 0) return null;
   if (g.numeric) return `${Math.round(gap * 1000).toLocaleString("en-US")} to go`;
-  const n = Math.ceil(gap - 1e-6);
-  return `${n} division${n === 1 ? "" : "s"} to go`;
+  return `${Math.ceil(gap - 1e-6)} to go`;
 }
 
 function ago(iso) {
@@ -74,7 +73,7 @@ function ago(iso) {
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  if (h < 24) return `${h} h ago`;
   const d = Math.round(h / 24);
   return `${d} day${d === 1 ? "" : "s"} ago`;
 }
@@ -93,14 +92,14 @@ function bar(g, score) {
 function standing(p, g) {
   const e = entry(p, g);
   const on = reachedOn(p, g);
-  const hit = reached(p, g) && `<span class="hit">Goal reached${on ? ` ${dayText(on)}` : ""}</span>`;
+  const hit = reached(p, g) && `<span class="hit">Reached${on ? ` ${dayText(on)}` : ""}</span>`;
   const err = e?.error ? `<span class="no">${esc(e.error)}</span>` : "";
-  if (hasRank(e)) return { rank: esc(e.label), note: hit || esc(toGo(g, e.score)), err: err && `${err}, checked ${ago(e.at)}` };
+  if (hasRank(e)) return { rank: esc(e.label), note: hit || esc(toGo(g, e.score)), err: err && `${err}, updated ${ago(e.at)}` };
   if (e?.unranked) return { rank: "Unranked", none: true, note: hit || (e.last ? `Was ${esc(e.last)}` : esc(e.note)), err: "" };
   if (err) return { rank: "No rank", none: true, note: "", err };
-  if (g.numeric) return { rank: "No rating", none: true, note: demo || location.hash === `#${g.id}` ? "" : `<a href="#${g.id}">Type it in</a>`, err: "" };
+  if (g.numeric) return { rank: "No rating", none: true, note: demo || location.hash === `#${g.id}` ? "" : `<a href="#${g.id}">Add</a>`, err: "" };
   if (!p.linked?.[g.id]) return { rank: "No account", none: true, note: `<button class="textbtn" data-setup="${esc(p.id)}">Add</button>`, err: "" };
-  return { rank: "No rank", none: true, note: "Waiting for a refresh", err: "" };
+  return { rank: "No rank", none: true, note: "Not refreshed", err: "" };
 }
 
 // Players are told apart by line style: solid white, solid grey, dashed white.
@@ -116,7 +115,7 @@ function table(headers, rows, { cls = "", caption = "", text = [] } = {}) {
 // ---------- page ----------
 function render() {
   $("title").textContent = state.config.title;
-  $("stamp").textContent = demo ? "Sample data" : state.refreshedAt ? `Updated ${ago(state.refreshedAt)}` : "Not refreshed yet";
+  $("stamp").textContent = demo ? "Sample data" : state.refreshedAt ? `Updated ${ago(state.refreshedAt)}` : "Not refreshed";
   $("refresh").hidden = demo || !anyLinked();
   $("open-settings").hidden = demo;
   renderNotice();
@@ -126,10 +125,9 @@ function render() {
 function renderNotice() {
   const n = $("notice");
   if (demo) {
-    n.innerHTML = `<p>These ranks and stats are made up, to show how the page looks once it's filled in.</p><a href="./">Back to the real page</a>`;
+    n.innerHTML = `<a href="./">Exit sample</a>`;
   } else if (!anyLinked() && !anyRank()) {
-    n.innerHTML = `<p><b>Add everyone's usernames to start.</b> You'll choose a shared passcode the first time you save. Ranks then update by themselves every 3 hours.</p>
-      <div class="notice-actions"><button class="textbtn" data-setup="${esc(players()[0].id)}">Add usernames</button><a href="?demo">See an example</a></div>`;
+    n.innerHTML = `<button class="btn" data-setup="${esc(players()[0].id)}">Add usernames</button><a href="?demo">View sample</a>`;
   } else { n.hidden = true; return; }
   n.hidden = false;
 }
@@ -160,24 +158,14 @@ function route() {
 // ---------- overview ----------
 function renderOverview() {
   const live = anyRank();
-  $("summary").hidden = $("lower").hidden = !live;
-  if (live) { renderSummary(); renderMoves(); }
+  $("lower").hidden = !live;
+  if (live) renderMoves();
   renderBoard();
-}
-
-// One plain sentence; everything else is in the board itself.
-function renderSummary() {
-  const slots = games().flatMap((g) => players().map((p) => ({ g, p })));
-  const open = slots.filter(({ g, p }) => !reached(p, g));
-  const next = open.filter(({ g, p }) => hasRank(entry(p, g)))
-    .map((x) => ({ ...x, gap: goalOf(x.g) - entry(x.p, x.g).score })).sort((a, b) => a.gap - b.gap)[0];
-  $("summary").textContent = `${slots.length - open.length} of ${slots.length} goals reached.`
-    + (next ? ` Closest is ${next.p.name} in ${next.g.name}, ${toGo(next.g, entry(next.p, next.g).score)}.` : "");
 }
 
 function renderBoard() {
   const ps = players(), gs = games();
-  if (!gs.length) { $("board").innerHTML = `<p>No games are part of the challenge. Turn some on in Settings.</p>`; return; }
+  if (!gs.length) { $("board").innerHTML = `<p class="muted">No games selected</p>`; return; }
   const head = ["Game", "Goal", ...ps.map((p) => p.name), "Queue together"];
   $("board").innerHTML = `<div class="row hd" role="row">${head.map((h) => `<div role="columnheader">${esc(h)}</div>`).join("")}</div>`
     + gs.map((g) => {
@@ -201,13 +189,13 @@ function renderMoves() {
     const h = past(p, g);
     for (let i = 1; i < h.length; i++) {
       const d = stepOf(g, h[i][1]) - stepOf(g, h[i - 1][1]);
-      if (d) moves.push({ day: h[i][0], p, g, up: d > 0, to: h[i][1] });
+      if (d) moves.push({ day: h[i][0], p, g, from: h[i - 1][1], to: h[i][1] });
     }
   }
   moves.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   $("moves").innerHTML = moves.length
-    ? moves.slice(0, 8).map((m) => `<li><time datetime="${m.day}">${dayText(m.day)}</time> ${esc(m.p.name)} ${m.up ? "up" : "down"} to ${esc(labelFor(m.g, m.to))} in ${esc(m.g.name)}</li>`).join("")
-    : `<li>Nothing yet. Changes show once ranks have been saved on two different days.</li>`;
+    ? table(["Date", "Player", "Game", "From", "To"], moves.slice(0, 8).map((m) => [dayText(m.day), m.p.name, m.g.name, labelFor(m.g, m.from), labelFor(m.g, m.to)]))
+    : `<p class="muted">None yet</p>`;
 }
 
 // ---------- game pages ----------
@@ -216,18 +204,19 @@ function renderGame(g) {
   const st = ps.map((p) => state.stats?.[p.id]?.[g.id] || null);
   const party = partyCheck(g, ps.map((p) => entry(p, g)?.score ?? null));
   $("g-title").textContent = g.name;
-  $("g-goal").textContent = `The goal is ${goalText(g)}.${party ? ` Can you queue together? ${party.text}.` : ""}`;
+  const fact = (label, value) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
+  $("g-goal").innerHTML = fact("Goal", goalText(g)) + (party ? fact("Queue together", party.text) : "");
 
   // One table: where everyone stands, then the tracker's stats.
   const row = (label, cells) => `<tr><th scope="row">${esc(label)}</th>${cells.map((c) => `<td>${c || "–"}</td>`).join("")}</tr>`;
   const s = ps.map((p) => standing(p, g));
   const e = ps.map((p) => entry(p, g));
-  const rows = [row(g.numeric ? "Rating" : "Rank", s.map((x) => `<span class="${x.none ? "none" : ""}">${x.rank}</span>`)), row("To the goal", s.map((x) => x.note))];
+  const rows = [row(g.numeric ? "Rating" : "Rank", s.map((x) => `<span class="${x.none ? "none" : ""}">${x.rank}</span>`)), row("To goal", s.map((x) => x.note))];
   if (e.some((x) => x?.detail)) rows.push(row(g.id === "ow" ? "Best role" : g.numeric ? "Source" : "Points", e.map((x) => esc(x?.detail))));
   if (e.some((x) => hasRank(x) && stepOf(g, x.peak) > stepOf(g, x.score))) rows.push(row("Best so far", e.map((x) => (x?.peak == null ? "" : esc(labelFor(g, x.peak))))));
-  if (st.some((x) => x?.recent?.rows?.length)) rows.push(row("Last 10 games", st.map((x) => {
+  if (st.some((x) => x?.recent?.rows?.length)) rows.push(row("Last 10", st.map((x) => {
     const last = (x?.recent?.rows || []).slice(0, 10);
-    return last.length ? `${last.filter((r) => r.win).length} won, ${last.filter((r) => r.win === false).length} lost` : "";
+    return last.length ? `${last.filter((r) => r.win).length} W, ${last.filter((r) => r.win === false).length} L` : "";
   })));
   const labels = [...new Set(st.flatMap((x) => (x?.kpis || []).map((k) => k.label)))];
   rows.push(...labels.map((l) => row(l, st.map((x) => esc(x?.kpis?.find((k) => k.label === l)?.value)))));
@@ -277,7 +266,7 @@ $("manual-form").addEventListener("submit", async (e) => {
     render();
   } catch (err) {
     if (err.status === 401) { passcode.set(""); $("m-pass-wrap").hidden = false; $("m-pass").value = ""; $("m-pass").focus(); }
-    $("m-err").textContent = err.status === 401 ? "That passcode isn't right. Type it again." : err.message;
+    $("m-err").textContent = err.status === 401 ? "Wrong passcode" : err.message;
   } finally { $("m-save").disabled = false; }
 });
 
@@ -310,8 +299,8 @@ function drawChart() {
   $("chart-data").hidden = !days.length;
   chart = null;
   if (!days.length) {
-    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No ranks saved in this period</text>`;
-    $("chart-sum").textContent = "No ranks saved in this period";
+    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No data</text>`;
+    $("chart-sum").textContent = "No data";
     return;
   }
 
@@ -390,7 +379,7 @@ new ResizeObserver(() => state && !$("trend").hidden && drawChart()).observe($("
 // ---------- refresh ----------
 async function refresh(pass) {
   const b = $("refresh");
-  b.disabled = true; $("stamp").textContent = "Checking trackers…";
+  b.disabled = true; $("stamp").textContent = "Refreshing…";
   try {
     const s = await api("/api/refresh", { method: "POST", pass });
     state = s;
@@ -414,7 +403,7 @@ async function openSettings(playerId = null) {
   try { await loadSettings(saved); }
   catch (e) {
     if (e.status === 401) { passcode.set(""); showUnlock(); }
-    else $("stamp").textContent = `Couldn't open Settings: ${e.message}`;
+    else $("stamp").textContent = e.message;
   }
 }
 
@@ -429,7 +418,7 @@ async function loadSettings(pass) {
   const { config, sources } = await api("/api/config", { pass });
   usedPass = pass;
   original = config; draft = structuredClone(config); clear = new Set();
-  $("sources").innerHTML = sources.map((s) => `<li><span>${esc(s.games)} <span class="muted">from ${esc(s.name)}</span></span>${s.ready ? `<span class="hit">${s.key ? "Key added" : "No key needed"}</span>` : `<span${s.optional ? ' class="muted"' : ""}>${s.optional ? "Optional" : "Needs"} <code>${esc(s.key)}</code></span>`}</li>`).join("");
+  $("sources").innerHTML = sources.map((s) => `<li><span>${esc(s.games)} <span class="muted">${esc(s.name)}</span></span>${s.ready ? `<span class="hit">${s.key ? "Connected" : "No key needed"}</span>` : `<span${s.optional ? ' class="muted"' : ""}>${s.optional ? "Optional" : "Needs"} <code>${esc(s.key)}</code></span>`}</li>`).join("");
   showSettings();
 }
 
@@ -471,7 +460,7 @@ const changedGames = () => {
 function drawClear() {
   const box = $("clear-box"), p = draft.players[tab], gs = changedGames();
   box.hidden = !gs.length;
-  box.innerHTML = gs.length ? `<label class="check"><input type="checkbox" id="clear-old"${gs.every((g) => clear.has(`${p.id}.${g.id}`)) ? " checked" : ""}> This is a different account, so delete the old rank history (${esc(gs.map((g) => g.name).join(", "))})</label>` : "";
+  box.innerHTML = gs.length ? `<label class="check"><input type="checkbox" id="clear-old"${gs.every((g) => clear.has(`${p.id}.${g.id}`)) ? " checked" : ""}> New account, delete old history: ${esc(gs.map((g) => g.name).join(", "))}</label>` : "";
 }
 
 function drawGoals() {
@@ -509,14 +498,14 @@ $("unlock-form").addEventListener("submit", async (ev) => {
   const pass = $("u-pass").value;
   $("u-err").textContent = "";
   try { await loadSettings(pass); passcode.set(pass); }
-  catch (e) { $("u-err").textContent = e.status === 401 ? "That passcode isn't right." : e.message; }
+  catch (e) { $("u-err").textContent = e.status === 401 ? "Wrong passcode" : e.message; }
 });
 
 $("settings-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const first = !state.passcodeSet, pass = first ? $("f-newpass").value : usedPass;
   $("settings-err").textContent = "";
-  if (first && pass.trim().length < 6) { $("settings-err").textContent = "Choose a passcode with at least 6 characters."; $("f-newpass").focus(); return; }
+  if (first && pass.trim().length < 6) { $("settings-err").textContent = "Passcode: at least 6 characters"; $("f-newpass").focus(); return; }
   $("save").disabled = true;
   try {
     state = await api("/api/config", { pass: first ? "" : pass, body: { config: draft, clear: [...clear], newPasscode: first ? pass : undefined } });
@@ -526,7 +515,7 @@ $("settings-form").addEventListener("submit", async (ev) => {
     render();
     if (anyLinked()) refresh(pass);
   } catch (e) {
-    if (e.status === 401) { state.passcodeSet = true; passcode.set(""); draft = null; showUnlock(); $("u-err").textContent = "The passcode has changed. Enter the new one."; }
+    if (e.status === 401) { state.passcodeSet = true; passcode.set(""); draft = null; showUnlock(); $("u-err").textContent = "Passcode changed"; }
     else $("settings-err").textContent = e.message;
   } finally { $("save").disabled = false; }
 });
@@ -546,7 +535,7 @@ async function load() {
     $("stamp").textContent = "";
     $("board").innerHTML = "";
     $("notice").hidden = false;
-    $("notice").innerHTML = `<p><b>Couldn't load the ranks.</b> ${esc(e.message)}.</p><button class="btn" id="retry">Try again</button>`;
+    $("notice").innerHTML = `<p class="no">${esc(e.message)}</p><button class="btn" id="retry">Try again</button>`;
     $("retry").addEventListener("click", load);
   }
 }
