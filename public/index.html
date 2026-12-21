@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ranked challenge</title>
+<meta name="description" content="Three players, six competitive games, one goal rank each. Live ranked progress tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="bar">
+      <span class="mark" id="title">Ranked challenge</span>
+      <div class="actions">
+        <span class="stamp" id="stamp"></span>
+        <button id="refresh" class="btn">Refresh ranks</button>
+        <button id="open-settings" class="btn ghost">Settings</button>
+      </div>
+    </div>
+    <h1 id="headline">Loading the ladder…</h1>
+    <ol class="standings" id="standings"></ol>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="notice" id="notice" hidden></p>
+
+  <section aria-labelledby="ladder-h">
+    <div class="sec-head">
+      <h2 id="ladder-h">The ladder</h2>
+      <p class="sub">Where each of you sits in every game. The red line is the goal.</p>
+    </div>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section aria-labelledby="games-h">
+    <div class="sec-head">
+      <h2 id="games-h">Game by game</h2>
+      <p class="sub">Current rank, how far is left, and the trend since tracking began.</p>
+    </div>
+    <div class="games" id="games"></div>
+  </section>
+
+  <footer class="foot">
+    <p>Ranks come from community trackers: OverFast (Overwatch), HenrikDev (Valorant), MarvelRivalsAPI (Marvel Rivals), Leetify (CS2 Premier), Mozambique Here (Apex) and deadlock-api (Deadlock, estimated). A snapshot is saved every day at 09:00 UTC, and Refresh pulls fresh ranks any time.</p>
+  </footer>
+</main>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<dialog id="settings" aria-labelledby="settings-h">
+  <form id="settings-form" method="dialog">
+    <div class="dlg-head">
+      <h2 id="settings-h">Settings</h2>
+      <button type="button" class="x" id="close-settings" aria-label="Close settings">×</button>
+    </div>
+    <div class="dlg-body">
+      <label class="field">Challenge name <input id="f-title" maxlength="60"></label>
+
+      <h3>Players</h3>
+      <div class="tabs" role="tablist" id="player-tabs"></div>
+      <div id="player-panel"></div>
+
+      <h3>Goals</h3>
+      <div class="goal-grid" id="goal-grid"></div>
+    </div>
+    <div class="dlg-foot">
+      <label class="field pass" id="pass-wrap">Edit passcode <input id="f-pass" type="password" autocomplete="off"></label>
+      <p class="err" id="settings-err" role="alert"></p>
+      <button type="submit" class="btn solid" id="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ranked-challenge",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // No id: Wrangler creates the namespace on first deploy.
+  "kv_namespaces": [{ "binding": "DB" }],
+  // Daily rank snapshot at 09:00 UTC. Refresh in the page any time.
+  "triggers": { "crons": ["0 9 * * *"] },
+  "observability": { "enabled": true }
+}
