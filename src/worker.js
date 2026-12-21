@@ -230,6 +230,7 @@ async function manual(req, env) {
 
 // ---------- routes ----------
 async function api(req, env, path) {
+  if (!env.DB) throw new HttpError(503, "This preview has no saved ranks, add ?demo to the address to look around");
   switch (`${req.method} ${path}`) {
     case "GET /api/state":
       return publicState(env, await loadConfig(env), await loadData(env));

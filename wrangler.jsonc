@@ -17,5 +17,8 @@
   ],
   // Pull ranks every 3 hours. Refresh in the page works any time.
   "triggers": { "crons": ["0 */3 * * *"] },
+  // Pull requests get a preview without the real data or keys. Open it with ?demo.
+  // Cloudflare's preview build fails if this block is missing.
+  "previews": {},
   "observability": { "enabled": true }
 }
