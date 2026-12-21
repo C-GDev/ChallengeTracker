@@ -1,551 +1,545 @@
-import { GAMES, game, goalOptions, goalScore, labelFor, tierMarks } from "./ladders.js";
+import { GAMES, game, goalOptions, goalScore, labelFor, partyCheck, tierMarks } from "./ladders.js";
 
-{
-  const $ = (id) => document.getElementById(id);
-  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const pc = (i) => `var(--p${(i % 3) + 1})`;
-  const dot = (i) => `<span class="dot d${(i % 3) + 1}" aria-hidden="true"></span>`;
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const demo = new URLSearchParams(location.search).has("demo");
 
-  let state = null;
-  let sample = false;
-  let trendGame = null;
-  let range = 30;
+let state = null;
+let trendGame = null;
+let range = 30;
+let recentPlayer = 0;
 
-  // ---------- data ----------
-  async function api(path, opts = {}) {
-    const res = await fetch(path, opts);
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-    return body;
-  }
-
-  const hasAccounts = (s) => s.config.players.some((p) => GAMES.some((g) => g.account.some((f) => !f.options && p.accounts?.[g.id]?.[f.key])));
-
-  // Clearly marked demo data, shown only until real usernames are saved.
-  function sampleState(config) {
-    const seed = [[33, 17, 14, 13.1, 15, 9], [29, 19.4, 16.2, 15.8, 19, 14], [25, 15, 12, 11.2, 13, 18]];
-    const latest = {}, history = {};
-    const today = new Date();
-    config.players.forEach((p, i) => {
-      const vals = seed[i % 3];
-      latest[p.id] = {}; history[p.id] = {};
-      GAMES.forEach((g, gi) => {
-        const end = vals[gi];
-        const h = [];
-        for (let d = 40; d >= 0; d--) {
-          const t = new Date(today); t.setDate(t.getDate() - d);
-          const v = Math.max(0, end - d * 0.09 + (d ? Math.sin(d * 0.7 + i * 2 + gi) * 0.5 : 0));
-          h.push([t.toLocaleDateString("en-CA"), Math.round(v * 10) / 10]);
-        }
-        history[p.id][g.id] = h;
-        latest[p.id][g.id] = { score: end, label: labelFor(g, end), peak: end + 0.5, at: today.toISOString() };
-      });
-    });
-    return { config, latest, history, refreshedAt: today.toISOString(), passcodeRequired: state?.passcodeRequired };
-  }
-
-  function view() {
-    if (!state) return null;
-    sample = !hasAccounts(state);
-    if (!sample) return state;
-    const named = { ...state.config, players: state.config.players.map((p, i) => ({ ...p, name: /^Player \d$/.test(p.name) ? ["Carson", "Teammate 2", "Teammate 3"][i] || p.name : p.name })) };
-    return sampleState(named);
-  }
-
-  // ---------- maths ----------
-  const enabledGames = (s) => GAMES.filter((g) => s.config.enabled?.[g.id] !== false);
-  const goalOf = (s, g) => goalScore(g, s.config.goals?.[g.id] ?? g.defaultGoal);
-  const entry = (s, p, g) => s.latest?.[p.id]?.[g.id];
-  const frac = (score, goal) => Math.max(0, Math.min(1, score / Math.max(0.01, goal)));
-
-  // value a player had on (or just before) a date, from daily snapshots
-  function valueOn(s, p, g, day) {
-    const h = s.history?.[p.id]?.[g.id] || [];
-    let v = null;
-    for (const [d, x] of h) { if (d <= day) v = x; else break; }
-    return v;
-  }
-
-  function progress(s, p, day) {
-    const gs = enabledGames(s);
-    let sum = 0, hit = 0, counted = 0;
-    for (const g of gs) {
-      const v = day ? valueOn(s, p, g, day) : entry(s, p, g)?.score;
-      if (v == null) continue;
-      counted++;
-      const f = frac(v, goalOf(s, g));
-      sum += f; if (f >= 1) hit++;
-    }
-    return { pct: gs.length ? sum / gs.length : 0, hit, total: gs.length, counted };
-  }
-
-  function daysAgo(n) { const t = new Date(); t.setDate(t.getDate() - n); return t.toLocaleDateString("en-CA"); }
-
-  function toGo(g, score, goal) {
-    const gap = goal - score;
-    if (gap <= 0) return null;
-    if (g.numeric) return `${Math.round(gap * 1000).toLocaleString("en-US")} to go`;
-    const steps = Math.ceil(gap - 1e-6);
-    return `${steps} division${steps === 1 ? "" : "s"} to go`;
-  }
-
-  function ago(iso) {
-    if (!iso) return "never";
-    const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
-    if (m < 1) return "just now";
-    if (m < 60) return `${m} min ago`;
-    const h = Math.round(m / 60);
-    if (h < 24) return `${h} h ago`;
-    return `${Math.round(h / 24)} d ago`;
-  }
-
-  const goalText = (s, g) => {
-    const v = s.config.goals?.[g.id] ?? g.defaultGoal;
-    return g.numeric ? Number(v).toLocaleString("en-US") : v;
-  };
-
-  // ---------- render ----------
-  function render() {
-    const s = view();
-    if (!s) return;
-    $("title").textContent = s.config.title || "Ranked challenge";
-    document.title = s.config.title || "Ranked challenge";
-    $("stamp").textContent = sample ? "Showing sample data" : `Updated ${ago(s.refreshedAt)}`;
-    const n = $("notice");
-    n.hidden = !sample;
-    n.innerHTML = sample ? "<b>Sample data.</b> Open Settings, add everyone's usernames, then press Refresh ranks." : "";
-    renderCards(s);
-    renderGrid(s);
-    route();
-  }
-
-  // Team summary: you queue together, so a game is done when all of you reach the goal.
-  function teamStats(s, day) {
-    const games = enabledGames(s);
-    let done = 0, hits = 0, slots = 0, sum = 0, any = false;
-    for (const g of games) {
-      const goal = goalOf(s, g);
-      let all = true;
-      for (const p of s.config.players) {
-        slots++;
-        const v = day ? valueOn(s, p, g, day) : entry(s, p, g)?.score;
-        if (v == null) { all = false; continue; }
-        any = true;
-        const f = frac(v, goal);
-        sum += f;
-        if (f >= 1) hits++; else all = false;
-      }
-      if (all) done++;
-    }
-    return { games: games.length, done, hits, slots, pct: slots ? sum / slots : 0, any };
-  }
-
-  function renderCards(s) {
-    const now = teamStats(s), then = teamStats(s, daysAgo(7));
-    const d = then.any ? Math.round((now.pct - then.pct) * 100) : null;
-    const delta = d == null ? "No data from last week yet"
-      : d === 0 ? "No change vs last week"
-      : `<span class="${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d)} pts</span> vs last week`;
-    // next goal: the unfinished player-game closest to its goal
-    let next = null;
-    for (const g of enabledGames(s)) for (const p of s.config.players) {
-      const e = entry(s, p, g);
-      if (e?.score == null) continue;
-      const gap = goalOf(s, g) - e.score;
-      if (gap > 0 && (!next || gap / goalOf(s, g) < next.rel)) next = { g, p, rel: gap / goalOf(s, g), left: toGo(g, e.score, goalOf(s, g)) };
-    }
-    const tile = (v, l, extra = "", cls = "") => `<article class="card"><div class="kpi"><div class="v ${cls}">${v}</div><div class="l">${l}</div></div>${extra}</article>`;
-    $("standings").innerHTML = [
-      tile(`${now.done}<small> / ${now.games}</small>`, "Games where all of you hit the goal"),
-      tile(`${now.hits}<small> / ${now.slots}</small>`, "Individual goals hit"),
-      tile(now.any ? `${Math.round(now.pct * 100)}%` : "–", "Team progress toward all goals", `<div class="delta">${delta}</div>`),
-      tile(next ? esc(next.g.name) : "–", next ? `Closest next goal: ${esc(next.p.name)}, ${esc(next.left)}` : "Closest next goal", "", "txt"),
-    ].join("");
-  }
-
-  function renderGrid(s) {
-    const players = s.config.players;
-    $("grid-head").innerHTML = `<tr><th scope="col" class="c-game">Game</th>${players.map((p, i) => `<th scope="col">${dot(i)}${esc(p.name)}</th>`).join("")}<th scope="col" class="c-team">Team</th></tr>`;
-    const games = enabledGames(s);
-    if (!games.length) {
-      $("grid-body").innerHTML = `<tr><td colspan="${players.length + 2}" class="empty">No games are part of the challenge. Turn some on in Settings.</td></tr>`;
-      return;
-    }
-    $("grid-body").innerHTML = games.map((g) => {
-      const goal = goalOf(s, g);
-      const cells = players.map((p, i) => {
-        const e = entry(s, p, g);
-        const has = e?.score != null;
-        let sub;
-        const named = g.account.some((f) => !f.options && p.accounts?.[g.id]?.[f.key]);
-        if (!has) sub = e?.error ? `<span class="err">${esc(e.error)}</span>` : named ? "No rank yet, press Refresh" : "No username yet";
-        else {
-          const left = toGo(g, e.score, goal);
-          sub = left ? esc(left) : `<span class="hit">✓ Goal hit</span>`;
-          if (e.detail) sub += ` · ${esc(e.detail)}`;
-          if (e.error) sub += ` · <span class="err">last check failed</span>`;
-        }
-        const w = has ? frac(e.score, goal) * 100 : 0;
-        return `<td class="cell" data-l="${esc(p.name)}">
-          <div class="rank ${has ? "" : "none"}">${has ? esc(e.label) : "Unranked"}</div>
-          <div class="bar" role="progressbar" aria-label="${esc(p.name)} ${esc(g.name)} progress" aria-valuenow="${Math.round(w)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${w.toFixed(1)}%;background:${pc(i)}"></i></div>
-          <div class="sub">${sub}</div>
-        </td>`;
-      }).join("");
-      const at = players.filter((p) => (entry(s, p, g)?.score ?? -1) >= goal).length;
-      const team = at === players.length ? `<span class="hit">✓ All at goal</span>` : `${at} of ${players.length} at goal`;
-      return `<tr><th scope="row"><div class="gname"><a href="#${g.id}">${esc(g.name)}</a></div><div class="ggoal">Goal: ${esc(goalText(s, g))}</div></th>${cells}<td class="team" data-l="Team"><div class="sub">${team}</div></td></tr>`;
-    }).join("");
-  }
-
-  function renderTrendControls(s) {
-    const games = enabledGames(s);
-    if (!games.some((g) => g.id === trendGame)) trendGame = games[0]?.id || null;
-    $("trend-game").innerHTML = games.map((g) => `<option value="${g.id}" ${g.id === trendGame ? "selected" : ""}>${esc(g.name)}</option>`).join("");
-    $("legend").innerHTML = s.config.players.map((p, i) => `<span>${dot(i)}${esc(p.name)}</span>`).join("");
-  }
-
-  // ---------- trend chart ----------
-  let chartData = null;
-  function renderChart(s) {
-    const svg = $("chart");
-    const g = game(trendGame);
-    const W = svg.clientWidth || 800, H = 280;
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    if (!g) { svg.innerHTML = ""; return; }
-    const since = range ? daysAgo(range) : "0000";
-    const series = s.config.players.map((p, i) => ({ p, i, pts: (s.history?.[p.id]?.[g.id] || []).filter(([d]) => d >= since) }));
-    const days = [...new Set(series.flatMap((x) => x.pts.map(([d]) => d)))].sort();
-    const goal = goalOf(s, g);
-    if (days.length < 2) {
-      chartData = null;
-      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Trends appear after a couple of daily snapshots.</text>`;
-      $("chart-sum").textContent = "";
-      return;
-    }
-    const vals = series.flatMap((x) => x.pts.map(([, v]) => v));
-    let lo = Math.min(...vals, goal), hi = Math.max(...vals, goal);
-    const pad = Math.max(0.5, (hi - lo) * 0.12);
-    lo = Math.max(0, lo - pad); hi = hi + pad;
-    const L = 92, R = 12, T = 12, B = 26;
-    const t0 = Date.parse(days[0]), t1 = Date.parse(days[days.length - 1]);
-    const x = (d) => L + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (W - L - R);
-    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-
-    // y gridlines at tier boundaries, skipping ones that would crowd
-    let lastY = 1e9;
-    const grid = tierMarks(g).filter((m) => m.at >= lo && m.at <= hi).map((m) => {
-      const yy = y(m.at);
-      if (lastY - yy < 18) return "";
-      lastY = yy;
-      return `<line class="gl" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 8}" y="${yy + 4}" text-anchor="end">${esc(g.numeric ? m.name : m.name)}</text>`;
-    }).join("");
-    // x labels: first, middle, last
-    const xl = [days[0], days[Math.floor(days.length / 2)], days[days.length - 1]].map((d, k) =>
-      `<text x="${x(d)}" y="${H - 6}" text-anchor="${["start", "middle", "end"][k]}">${new Date(d + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}</text>`).join("");
-    const gy = y(goal);
-    const lines = series.map((sr) => sr.pts.length ? `<path class="ln" stroke="${pc(sr.i)}" d="${sr.pts.map(([d, v], k) => `${k ? "L" : "M"}${x(d).toFixed(1)} ${y(v).toFixed(1)}`).join("")}"/>
-      <circle cx="${x(sr.pts[sr.pts.length - 1][0])}" cy="${y(sr.pts[sr.pts.length - 1][1])}" r="3.5" fill="${pc(sr.i)}"/>` : "").join("");
-    svg.innerHTML = `${grid}
-      <line class="goal" x1="${L}" x2="${W - R}" y1="${gy}" y2="${gy}"/>
-      <text class="goal-l" x="${W - R}" y="${gy - 6}" text-anchor="end">Goal: ${esc(goalText(s, g))}</text>
-      ${lines}${xl}<line class="xh" id="xh" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
-    chartData = { s, g, series, days, x, L, R, W };
-
-    // text summary for screen readers and quick reading
-    $("chart-sum").textContent = series.map((sr) => {
-      if (!sr.pts.length) return `${sr.p.name}: no data`;
-      const a = sr.pts[0][1], b = sr.pts[sr.pts.length - 1][1];
-      return `${sr.p.name}: ${labelFor(g, a)} → ${labelFor(g, b)}`;
-    }).join(" · ");
-  }
-
-  // crosshair + tooltip on the chart
-  const tip = $("tip");
-  $("chart").addEventListener("pointermove", (ev) => {
-    if (!chartData) return;
-    const { s, g, series, days, x, W } = chartData;
-    const svg = $("chart");
-    const r = svg.getBoundingClientRect();
-    const px = ((ev.clientX - r.left) / r.width) * W;
-    let best = days[0];
-    for (const d of days) if (Math.abs(x(d) - px) < Math.abs(x(best) - px)) best = d;
-    const xh = $("xh");
-    xh.setAttribute("x1", x(best)); xh.setAttribute("x2", x(best)); xh.setAttribute("visibility", "visible");
-    const rows = series.map((sr) => {
-      const v = valueOn(s, sr.p, g, best);
-      return `<div class="row">${dot(sr.i)}${esc(sr.p.name)}: <b>${v == null ? "–" : esc(labelFor(g, v))}</b></div>`;
-    }).join("");
-    tip.innerHTML = `<b>${new Date(best + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</b>${rows}`;
-    tip.hidden = false;
-    const tr = tip.getBoundingClientRect();
-    tip.style.left = `${Math.min(innerWidth - tr.width - 8, ev.clientX + 14)}px`;
-    tip.style.top = `${Math.max(8, ev.clientY - tr.height - 10)}px`;
-  });
-  $("chart").addEventListener("pointerleave", () => { tip.hidden = true; $("xh")?.setAttribute("visibility", "hidden"); });
-
-  $("trend-game").addEventListener("change", (e) => { trendGame = e.target.value; renderChart(view()); });
-  document.querySelector(".seg").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-range]");
-    if (!b) return;
-    range = Number(b.dataset.range);
-    document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    renderChart(view());
-  });
-
-  // ---------- game pages (#ow, #val, ...) ----------
-  let recentPlayer = 0;
-
-  function route() {
-    const s = view();
-    if (!s) return;
-    const g = game(location.hash.slice(1));
-    const showGame = !!g && enabledGames(s).some((x) => x.id === g.id);
-    $("overview").hidden = showGame;
-    $("game-view").hidden = !showGame;
-    const panel = $("trend-panel");
-    if (showGame) {
-      $("g-trend-slot").appendChild(panel);
-      trendGame = g.id;
-      $("trend-game").hidden = true;
-      renderGame(s, g);
-      renderChart(s);
-      document.title = `${g.name} · ${s.config.title || "Ranked challenge"}`;
-    } else {
-      $("overview").appendChild(panel);
-      $("trend-game").hidden = false;
-      renderTrendControls(s);
-      renderChart(s);
-    }
-  }
-
-  function renderGame(s, g) {
-    const goal = goalOf(s, g);
-    const players = s.config.players;
-    $("g-title").textContent = g.name;
-    $("g-goal").textContent = `Goal: ${goalText(s, g)}`;
-
-    $("g-ranks").innerHTML = players.map((p, i) => {
-      const e = entry(s, p, g);
-      const has = e?.score != null;
-      const left = has ? toGo(g, e.score, goal) : null;
-      const bits = [];
-      if (has) bits.push(left ? esc(left) : `<span class="hit">✓ Goal hit</span>`);
-      if (e?.detail) bits.push(esc(e.detail));
-      if (has && e.peak != null && e.peak > e.score) bits.push(`peak ${esc(labelFor(g, e.peak))}`);
-      if (e?.error) bits.push(`<span class="err">${esc(e.error)}</span>`);
-      if (e?.at) bits.push(`checked ${esc(ago(e.at))}`);
-      const w = has ? frac(e.score, goal) * 100 : 0;
-      return `<article class="card rank-card">
-        <div class="who">${dot(i)}${esc(p.name)}</div>
-        <div class="big ${has ? "" : "none"}">${has ? esc(e.label) : "Unranked"}</div>
-        <div class="bar"><i style="width:${w.toFixed(1)}%;background:${pc(i)}"></i></div>
-        <div class="sub">${bits.join(" · ") || "No rank yet"}</div>
-      </article>`;
-    }).join("");
-
-    // CS2 manual rating
-    $("g-manual").hidden = !g.numeric || sample;
-    if (g.numeric) {
-      $("m-player").innerHTML = players.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
-      $("m-pass-wrap").hidden = !s.passcodeRequired;
-      try { if (!$("m-pass").value) $("m-pass").value = sessionStorage.getItem("rc-pass") || ""; } catch { /* storage off */ }
-    }
-
-    // key stats: rows = stat, columns = players
-    const st = players.map((p) => s.stats?.[p.id]?.[g.id] || null);
-    const labels = [...new Set(st.flatMap((x) => (x?.kpis || []).map((k) => k.label)))];
-    const when = st.map((x) => x?.at).filter(Boolean).sort().pop();
-    $("g-stats-sub").textContent = labels.length ? `From the trackers, last pulled ${ago(when)}.` : "";
-    $("g-stats").innerHTML = labels.length
-      ? `<thead><tr><th scope="col" class="c-game">Stat</th>${players.map((p, i) => `<th scope="col">${dot(i)}${esc(p.name)}</th>`).join("")}</tr></thead>
-         <tbody>${labels.map((l) => `<tr><th scope="row">${esc(l)}</th>${st.map((x) => `<td>${esc(x?.kpis?.find((k) => k.label === l)?.value ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody>`
-      : `<tbody><tr><td class="note" style="text-align:left">${sample ? "Stats show up here once usernames are added and ranks are refreshed." : g.id === "cs" ? "Lifetime stats need a STEAM_KEY secret in Cloudflare, then press Refresh ranks." : "No stats yet. Press Refresh ranks to pull them."}</td></tr></tbody>`;
-
-    // lists (heroes, agents, roles): one block per list, a mini table per player
-    const titles = [...new Set(st.flatMap((x) => (x?.lists || []).map((l) => l.title)))];
-    $("g-lists").innerHTML = titles.map((t) => `
-      <section class="panel"><div class="panel-head"><div><h2>${esc(t.replace(/^.+ trackers$/, "Legend trackers"))}</h2></div></div>
-        <div class="lists">${players.map((p, i) => {
-          const l = st[i]?.lists?.find((x) => x.title === t);
-          const body = l?.rows?.length
-            ? `<table class="mini"><thead><tr>${l.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
-               <tbody>${l.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
-            : `<p class="note">No data</p>`;
-          return `<div><div class="mini-title">${dot(i)}${esc(p.name)}${l && t !== l.title ? "" : ""}</div>${body}</div>`;
-        }).join("")}</div>
-      </section>`).join("");
-
-    // recent matches, one player at a time
-    const anyRecent = st.some((x) => x?.recent?.rows?.length);
-    $("g-recent-wrap").hidden = !anyRecent;
-    if (anyRecent) {
-      if (recentPlayer >= players.length) recentPlayer = 0;
-      const rc = st.find((x) => x?.recent)?.recent;
-      $("g-recent-h").textContent = rc.title;
-      $("g-recent-tabs").innerHTML = players.map((p, i) => `<button type="button" data-rp="${i}" aria-pressed="${i === recentPlayer}">${esc(p.name)}</button>`).join("");
-      const mine = st[recentPlayer]?.recent;
-      const wins = (mine?.rows || []).filter((r) => r.win).length;
-      $("g-recent").innerHTML = mine?.rows?.length
-        ? `<thead><tr><th scope="col">Result</th>${mine.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
-           <tbody>${mine.rows.map((r) => `<tr><td><span class="res ${r.win ? "w" : "l"}">${r.win ? "W" : "L"}</span></td>${r.cells.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
-           <caption class="sr">${wins} wins in ${mine.rows.length} games</caption>`
-        : `<tbody><tr><td class="note">No recent matches for ${esc(players[recentPlayer].name)}.</td></tr></tbody>`;
-    }
-  }
-
-  $("g-recent-tabs").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-rp]");
-    if (!b) return;
-    recentPlayer = Number(b.dataset.rp);
-    renderGame(view(), game(location.hash.slice(1)));
-  });
-  addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
-  $("back").addEventListener("click", (e) => { e.preventDefault(); history.pushState(null, "", location.pathname); route(); });
-
-  $("manual-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = $("m-save");
-    btn.disabled = true; $("m-err").textContent = "";
-    const pass = $("m-pass").value;
-    try {
-      state = await api("/api/manual", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-passcode": pass },
-        body: JSON.stringify({ player: $("m-player").value, game: "cs", rating: Number($("m-rating").value) }),
-      });
-      try { sessionStorage.setItem("rc-pass", pass); } catch { /* storage off */ }
-      $("m-rating").value = "";
-      render();
-    } catch (err) {
-      $("m-err").textContent = err.message === "Wrong passcode" ? "That passcode didn't match." : err.message;
-    } finally { btn.disabled = false; }
-  });
-
-  // ---------- refresh ----------
-  $("refresh").addEventListener("click", async () => {
-    const b = $("refresh");
-    b.disabled = true; b.textContent = "Refreshing…";
-    try {
-      state = await api("/api/refresh", { method: "POST" });
-      render();
-      if (state.note) $("stamp").textContent = state.note;
-    } catch (e) {
-      $("stamp").textContent = `Refresh failed: ${e.message}. Try again in a minute.`;
-    } finally {
-      b.disabled = false; b.textContent = "Refresh ranks";
-    }
-  });
-
-  // ---------- settings ----------
-  const dlg = $("settings");
-  let draft = null, tab = 0;
-
-  function openSettings() {
-    draft = structuredClone(state.config);
-    tab = 0;
-    $("f-title").value = draft.title || "";
-    $("pass-wrap").hidden = !state.passcodeRequired;
-    try { $("f-pass").value = sessionStorage.getItem("rc-pass") || ""; } catch { /* storage off */ }
-    $("settings-err").textContent = "";
-    drawPlayers();
-    drawGoals();
-    dlg.showModal();
-  }
-
-  function drawPlayers() {
-    $("player-tabs").innerHTML = draft.players.map((p, i) =>
-      `<button type="button" class="tab" role="tab" id="tab-${i}" aria-selected="${i === tab}" data-tab="${i}"><span class="dot d${(i % 3) + 1}"></span>${esc(p.name)}</button>`).join("");
-    const p = draft.players[tab];
-    $("player-panel").innerHTML = `
-      <label class="field">Name <input id="pl-name" maxlength="32" value="${esc(p.name)}"></label>
-      <div class="acc-grid" style="margin-top:14px">
-        ${GAMES.map((g) => `
-          <div class="acc-game"><strong>${esc(g.name)}</strong>
-            ${g.account.map((f) => {
-              const v = p.accounts?.[g.id]?.[f.key] || "";
-              const id = `acc-${g.id}-${f.key}`;
-              return f.options
-                ? `<label class="field">${esc(f.label)}<select id="${id}" data-g="${g.id}" data-k="${f.key}">${f.options.map((o) => `<option ${o === (v || f.options[0]) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`
-                : `<label class="field">${esc(f.label)}<input id="${id}" data-g="${g.id}" data-k="${f.key}" placeholder="${esc(f.placeholder || "")}" value="${esc(v)}" autocomplete="off" spellcheck="false"></label>`;
-            }).join("")}
-          </div>`).join("")}
-      </div>`;
-  }
-
-  function drawGoals() {
-    $("goal-grid").innerHTML = GAMES.map((g) => {
-      const v = draft.goals?.[g.id] ?? g.defaultGoal;
-      const opts = goalOptions(g);
-      const input = opts
-        ? `<select id="goal-${g.id}" data-goal="${g.id}">${opts.map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
-        : `<input id="goal-${g.id}" data-goal="${g.id}" type="number" min="1000" max="${g.max}" step="500" value="${esc(v)}">`;
-      return `<div class="acc-game"><label class="field"><strong>${esc(g.name)}</strong>${input}</label>
-        <label class="on"><input type="checkbox" id="on-${g.id}" data-on="${g.id}" ${draft.enabled?.[g.id] !== false ? "checked" : ""}> Part of the challenge</label></div>`;
-    }).join("");
-  }
-
-  dlg.addEventListener("input", (ev) => {
-    const t = ev.target;
-    if (t.id === "f-title") draft.title = t.value;
-    else if (t.id === "pl-name") { draft.players[tab].name = t.value; const b = $(`tab-${tab}`); if (b) b.lastChild.textContent = t.value; }
-    else if (t.dataset.g && t.dataset.k) {
-      const a = (draft.players[tab].accounts ||= {});
-      (a[t.dataset.g] ||= {})[t.dataset.k] = t.value.trim();
-    } else if (t.dataset.goal) draft.goals[t.dataset.goal] = game(t.dataset.goal).numeric ? Number(t.value) : t.value;
-    else if (t.dataset.on) (draft.enabled ||= {})[t.dataset.on] = t.checked;
-  });
-  $("player-tabs").addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-tab]");
-    if (!b) return;
-    tab = Number(b.dataset.tab);
-    drawPlayers();
-    $(`tab-${tab}`)?.focus();
-  });
-  $("player-tabs").addEventListener("keydown", (ev) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
-    tab = (tab + (ev.key === "ArrowRight" ? 1 : draft.players.length - 1)) % draft.players.length;
-    drawPlayers(); $(`tab-${tab}`)?.focus();
-  });
-
-  // select elements fire "change", not always "input": handle both the same way
-  dlg.addEventListener("change", (ev) => {
-    const t = ev.target;
-    if (t.tagName !== "SELECT" && t.type !== "checkbox") return;
-    if (t.dataset.g && t.dataset.k) ((draft.players[tab].accounts ||= {})[t.dataset.g] ||= {})[t.dataset.k] = t.value;
-    else if (t.dataset.goal) draft.goals[t.dataset.goal] = t.value;
-    else if (t.dataset.on) (draft.enabled ||= {})[t.dataset.on] = t.checked;
-  });
-
-  $("settings-form").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const pass = $("f-pass").value;
-    $("save").disabled = true; $("settings-err").textContent = "";
-    try {
-      state = await api("/api/config", { method: "POST", headers: { "content-type": "application/json", "x-passcode": pass }, body: JSON.stringify(draft) });
-      try { sessionStorage.setItem("rc-pass", pass); } catch { /* storage off */ }
-      dlg.close();
-      render();
-    } catch (e) {
-      $("settings-err").textContent = e.message === "Wrong passcode" ? "That passcode didn't match. Ask whoever set up the dashboard." : `Couldn't save: ${e.message}`;
-    } finally { $("save").disabled = false; }
-  });
-  $("open-settings").addEventListener("click", () => state && openSettings());
-  $("close-settings").addEventListener("click", () => dlg.close());
-
-  // ---------- boot ----------
-  const ro = new ResizeObserver(() => state && renderChart(view()));
-  ro.observe($("chart"));
-  setInterval(() => state && !sample && ($("stamp").textContent = `Updated ${ago(state.refreshedAt)}`), 60000);
-
-  function load() {
-    api("/api/state").then((s) => { state = s; render(); }).catch((e) => {
-      $("stamp").textContent = "Couldn't load";
-      const n = $("notice");
-      n.hidden = false;
-      n.innerHTML = `Couldn't load the dashboard (${esc(e.message)}). <button class="btn" id="retry">Try again</button>`;
-      $("retry").addEventListener("click", () => { n.hidden = true; load(); });
-    });
-  }
-  load();
+// ---------- data ----------
+async function api(path, { body, pass, method = body ? "POST" : "GET" } = {}) {
+  const headers = {};
+  if (body) headers["content-type"] = "application/json";
+  if (pass) headers["x-passcode"] = encodeURIComponent(pass); // headers can't carry every character
+  let res;
+  try { res = await fetch(path, { method, headers, body: body && JSON.stringify(body) }); }
+  catch { throw new Error("No connection"); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(out.error || `Server error ${res.status}`), { status: res.status });
+  return out;
 }
+
+// The passcode is remembered on this device, so typing in a CS2 rating stays quick.
+const passcode = {
+  get() { try { return localStorage.getItem("rc-pass") || ""; } catch { return ""; } },
+  set(v) { try { v ? localStorage.setItem("rc-pass", v) : localStorage.removeItem("rc-pass"); } catch { /* storage off */ } },
+};
+
+// ---------- reading the state ----------
+const games = () => GAMES.filter((g) => state.config.enabled?.[g.id] !== false);
+const players = () => state.config.players;
+const goalOf = (g) => goalScore(g, state.config.goals?.[g.id] ?? g.defaultGoal);
+const entry = (p, g) => state.latest?.[p.id]?.[g.id];
+const past = (p, g) => state.history?.[p.id]?.[g.id] || [];
+const hasRank = (e) => e?.score != null;
+const anyLinked = () => players().some((p) => Object.values(p.linked || {}).some(Boolean));
+const anyRank = () => players().some((p) => games().some((g) => hasRank(entry(p, g))));
+
+// A goal counts once it has been reached, even if the rank drops or a season resets later.
+const reached = (p, g) => (entry(p, g)?.peak ?? -1) >= goalOf(g);
+// The day it happened, unless the very first saved rank was already there.
+function reachedOn(p, g) {
+  const i = past(p, g).findIndex(([, v]) => v >= goalOf(g));
+  return i > 0 ? past(p, g)[i][0] : null;
+}
+
+function goalText(g) {
+  const v = state.config.goals?.[g.id] ?? g.defaultGoal;
+  return g.numeric ? Number(v).toLocaleString("en-US") : v;
+}
+
+// Snapshots are stored by UTC day, so all date maths here is UTC too.
+const dayAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const dayText = (d) => new Date(`${d}T12:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+function valueOn(p, g, day) {
+  let v = null;
+  for (const [d, x] of past(p, g)) { if (d <= day) v = x; else break; }
+  return v;
+}
+
+function toGo(g, score) {
+  const gap = goalOf(g) - score;
+  if (gap <= 0) return null;
+  if (g.numeric) return `${Math.round(gap * 1000).toLocaleString("en-US")} to go`;
+  return `${Math.ceil(gap - 1e-6)} to go`;
+}
+
+function ago(iso) {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? "" : "s"} ago`;
+}
+
+// Is b a different rank from a? Points inside a division don't count.
+const stepOf = (g, v) => (g.numeric ? Math.round(v * 1000) : Math.floor(v));
+
+// ---------- shared pieces ----------
+// Progress to the goal.
+function bar(g, score) {
+  const w = score == null ? 0 : Math.max(0, Math.min(1, score / goalOf(g))) * 100;
+  return `<div class="bar" aria-hidden="true">${w ? `<i style="width:${w.toFixed(1)}%"></i>` : ""}</div>`;
+}
+
+// A player's rank and the few words next to it, used on the board and on game pages.
+function standing(p, g) {
+  const e = entry(p, g);
+  const on = reachedOn(p, g);
+  const hit = reached(p, g) && `<span class="hit">Reached${on ? ` ${dayText(on)}` : ""}</span>`;
+  const err = e?.error ? `<span class="no">${esc(e.error)}</span>` : "";
+  if (hasRank(e)) return { rank: esc(e.label), note: hit || esc(toGo(g, e.score)), err: err && `${err}, updated ${ago(e.at)}` };
+  if (e?.unranked) return { rank: "Unranked", none: true, note: hit || (e.last ? `Was ${esc(e.last)}` : esc(e.note)), err: "" };
+  if (err) return { rank: "No rank", none: true, note: "", err };
+  if (g.numeric) return { rank: "No rating", none: true, note: demo || location.hash === `#${g.id}` ? "" : `<a href="#${g.id}">Add</a>`, err: "" };
+  if (!p.linked?.[g.id]) return { rank: "No account", none: true, note: `<button class="textbtn" data-setup="${esc(p.id)}">Add</button>`, err: "" };
+  return { rank: "No rank", none: true, note: "Not refreshed", err: "" };
+}
+
+// Players are told apart by line style: solid white, solid grey, dashed white.
+const key = (i) => `<svg class="key" viewBox="0 0 24 4" aria-hidden="true"><path class="ln p${i + 1}" d="M0 2H24"/></svg>`;
+
+function table(headers, rows, { cls = "", caption = "", text = [] } = {}) {
+  const c = (k) => (text.includes(k) ? ' class="tx"' : "");
+  return `<table class="tbl ${cls}">${caption ? `<caption class="sr">${esc(caption)}</caption>` : ""}
+    <thead><tr>${headers.map((h, k) => `<th scope="col"${c(k)}>${esc(h)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((v, k) => `<td${c(k)}>${v?.html ?? esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+// ---------- page ----------
+function render() {
+  $("title").textContent = state.config.title;
+  $("stamp").textContent = demo ? "Sample data" : state.refreshedAt ? `Updated ${ago(state.refreshedAt)}` : "Not refreshed";
+  $("refresh").hidden = demo || !anyLinked();
+  $("open-settings").hidden = demo;
+  renderNotice();
+  route();
+}
+
+function renderNotice() {
+  const n = $("notice");
+  if (demo) {
+    n.innerHTML = `<a href="./">Exit sample</a>`;
+  } else if (!anyLinked() && !anyRank()) {
+    n.innerHTML = `<button class="btn" data-setup="${esc(players()[0].id)}">Add usernames</button><a href="?demo">View sample</a>`;
+  } else { n.hidden = true; return; }
+  n.hidden = false;
+}
+
+let shown = null;
+function route() {
+  if (!state) return;
+  const g = games().find((x) => `#${x.id}` === location.hash) || null;
+  const key = g?.id || "overview";
+  $("games").innerHTML = [{ id: "", name: "Overview" }, ...games()].map((x) =>
+    `<a href="#${x.id}"${x.id === (g?.id || "") ? ' aria-current="page"' : ""}>${esc(x.name)}</a>`).join("");
+  $("overview").hidden = !!g;
+  $("game-view").hidden = !g;
+  document.title = g ? `${g.name} · ${state.config.title}` : state.config.title;
+  if (g) renderGame(g); else renderOverview();
+  renderTrend(g);
+  if (shown !== null && shown !== key) {
+    scrollTo(0, 0);
+    if (g) $("g-title").focus({ preventScroll: true });
+  }
+  if (shown !== key) {
+    const nav = $("games"), cur = nav.querySelector("[aria-current]");
+    nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - 16;
+  }
+  shown = key;
+}
+
+// ---------- overview ----------
+function renderOverview() {
+  const live = anyRank();
+  $("lower").hidden = !live;
+  if (live) renderMoves();
+  renderBoard();
+}
+
+function renderBoard() {
+  const ps = players(), gs = games();
+  if (!gs.length) { $("board").innerHTML = `<p class="muted">No games selected</p>`; return; }
+  const head = ["Game", "Goal", ...ps.map((p) => p.name), "Queue together"];
+  $("board").innerHTML = `<div class="row hd" role="row">${head.map((h) => `<div role="columnheader">${esc(h)}</div>`).join("")}</div>`
+    + gs.map((g) => {
+      const party = partyCheck(g, ps.map((p) => entry(p, g)?.score ?? null));
+      return `<div class="row" role="row">
+        <div class="g" role="rowheader"><a href="#${g.id}">${esc(g.name)}</a></div>
+        <div class="goal-cell" role="cell">${esc(goalText(g))}</div>
+        ${ps.map((p) => {
+          const s = standing(p, g);
+          return `<div class="cell" role="cell"><span class="who">${esc(p.name)}</span><span class="${s.none ? "none" : "rank"}">${s.rank}</span>${bar(g, entry(p, g)?.score)}<div class="note">${s.err || s.note}</div></div>`;
+        }).join("")}
+        <div class="team" role="cell">${party ? esc(party.text) : ""}</div>
+      </div>`;
+    }).join("");
+}
+
+// Every day-to-day change of division (or CS2 rating), newest first.
+function renderMoves() {
+  const moves = [];
+  for (const g of games()) for (const p of players()) {
+    const h = past(p, g);
+    for (let i = 1; i < h.length; i++) {
+      const d = stepOf(g, h[i][1]) - stepOf(g, h[i - 1][1]);
+      if (d) moves.push({ day: h[i][0], p, g, from: h[i - 1][1], to: h[i][1] });
+    }
+  }
+  moves.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  $("moves").innerHTML = moves.length
+    ? table(["Date", "Player", "Game", "From", "To"], moves.slice(0, 8).map((m) => [dayText(m.day), m.p.name, m.g.name, labelFor(m.g, m.from), labelFor(m.g, m.to)]))
+    : `<p class="muted">None yet</p>`;
+}
+
+// ---------- game pages ----------
+function renderGame(g) {
+  const ps = players();
+  const st = ps.map((p) => state.stats?.[p.id]?.[g.id] || null);
+  const party = partyCheck(g, ps.map((p) => entry(p, g)?.score ?? null));
+  $("g-title").textContent = g.name;
+  const fact = (label, value) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
+  $("g-goal").innerHTML = fact("Goal", goalText(g)) + (party ? fact("Queue together", party.text) : "");
+
+  // One table: where everyone stands, then the tracker's stats.
+  const row = (label, cells) => `<tr><th scope="row">${esc(label)}</th>${cells.map((c) => `<td>${c || "–"}</td>`).join("")}</tr>`;
+  const s = ps.map((p) => standing(p, g));
+  const e = ps.map((p) => entry(p, g));
+  const rows = [row(g.numeric ? "Rating" : "Rank", s.map((x) => `<span class="${x.none ? "none" : ""}">${x.rank}</span>`)), row("To goal", s.map((x) => x.note))];
+  if (e.some((x) => x?.detail)) rows.push(row(g.id === "ow" ? "Best role" : g.numeric ? "Source" : "Points", e.map((x) => esc(x?.detail))));
+  if (e.some((x) => hasRank(x) && stepOf(g, x.peak) > stepOf(g, x.score))) rows.push(row("Best so far", e.map((x) => (x?.peak == null ? "" : esc(labelFor(g, x.peak))))));
+  if (st.some((x) => x?.recent?.rows?.length)) rows.push(row("Last 10", st.map((x) => {
+    const last = (x?.recent?.rows || []).slice(0, 10);
+    return last.length ? `${last.filter((r) => r.win).length} W, ${last.filter((r) => r.win === false).length} L` : "";
+  })));
+  const labels = [...new Set(st.flatMap((x) => (x?.kpis || []).map((k) => k.label)))];
+  rows.push(...labels.map((l) => row(l, st.map((x) => esc(x?.kpis?.find((k) => k.label === l)?.value)))));
+  if (s.some((x) => x.err)) rows.push(row("Problem", s.map((x) => x.err)));
+  $("g-stats").innerHTML = `<table class="tbl compare"><thead><tr><th scope="col"><span class="sr">Stat</span></th>${ps.map((p) => `<th scope="col">${esc(p.name)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  $("g-stats-sub").hidden = g.id !== "cs" || labels.length > 0;
+
+  $("g-manual").hidden = !g.numeric || demo;
+  if (g.numeric && !demo) {
+    const cur = $("m-player").value;
+    $("m-player").innerHTML = ps.map((p) => `<option value="${esc(p.id)}"${p.id === cur ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+    $("m-pass-wrap").hidden = !!passcode.get();
+  }
+
+  // Heroes, agents and matches for one player at a time.
+  const has = (x) => !!(x?.recent?.rows?.length || x?.lists?.some((l) => l.rows?.length));
+  $("g-player").hidden = !st.some(has);
+  if (!st.some(has)) return;
+  if (!has(st[recentPlayer])) recentPlayer = st.findIndex(has);
+  $("g-player-tabs").innerHTML = ps.map((p, i) => `<button type="button" data-rp="${i}" aria-pressed="${i === recentPlayer}"${has(st[i]) ? "" : " disabled"}>${esc(p.name)}</button>`).join("");
+  const { lists = [], recent } = st[recentPlayer];
+  const part = (title, html) => `<h2>${esc(title)}</h2><div class="scroll">${html}</div>`;
+  $("g-player-body").innerHTML = lists.filter((l) => l.rows?.length).map((l) => part(l.title, table(l.headers, l.rows))).join("")
+    + (recent?.rows?.length ? part(recent.title, table(["Result", ...recent.headers],
+      recent.rows.map((r) => [{ html: `<span class="${resCls(r)}">${resText(r)}</span>` }, ...r.cells]),
+      { text: recent.headers.map((h, k) => (["Date", "Map", "Agent", "Hero"].includes(h) ? k + 1 : -1)) })) : "");
+}
+const resCls = (r) => (r.win == null ? "" : r.win ? "w" : "l");
+const resText = (r) => (r.win == null ? "Draw" : r.win ? "Win" : "Loss");
+
+$("g-player-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rp]");
+  if (!b) return;
+  recentPlayer = Number(b.dataset.rp);
+  route();
+  $("g-player-tabs").querySelector(`[data-rp="${recentPlayer}"]`).focus();
+});
+
+$("manual-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pass = passcode.get() || $("m-pass").value;
+  $("m-save").disabled = true; $("m-err").textContent = "";
+  try {
+    state = await api("/api/manual", { pass, body: { player: $("m-player").value, game: "cs", rating: Number($("m-rating").value) } });
+    passcode.set(pass);
+    $("m-rating").value = "";
+    render();
+  } catch (err) {
+    if (err.status === 401) { passcode.set(""); $("m-pass-wrap").hidden = false; $("m-pass").value = ""; $("m-pass").focus(); }
+    $("m-err").textContent = err.status === 401 ? "Wrong passcode" : err.message;
+  } finally { $("m-save").disabled = false; }
+});
+
+// ---------- trend chart ----------
+let chart = null;
+function renderTrend(g) {
+  const box = $("trend");
+  const show = g ? players().some((p) => past(p, g).length) : anyRank();
+  box.hidden = !show;
+  if (!show) return;
+  $(g ? "trend-game-page" : "trend-home").appendChild(box);
+  if (g) trendGame = g.id;
+  else if (!games().some((x) => x.id === trendGame)) trendGame = games().find((x) => players().some((p) => past(p, x).length))?.id || games()[0].id;
+  $("trend-pick").hidden = !!g;
+  $("trend-pick").innerHTML = games().map((x) => `<option value="${x.id}"${x.id === trendGame ? " selected" : ""}>${esc(x.name)}</option>`).join("");
+  drawChart();
+}
+
+function drawChart() {
+  const svg = $("chart"), g = game(trendGame);
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !g) return;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const since = range ? dayAgo(range) : "";
+  const series = players().map((p, i) => ({ p, i, pts: past(p, g).filter(([d]) => d >= since) }));
+  const days = [...new Set(series.flatMap((s) => s.pts.map(([d]) => d)))].sort();
+  const wide = W >= 560;
+  $("legend").hidden = wide;
+  $("legend").innerHTML = series.map((s) => `<span>${key(s.i)}${esc(s.p.name)}</span>`).join("");
+  $("chart-data").hidden = !days.length;
+  chart = null;
+  if (!days.length) {
+    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No data</text>`;
+    $("chart-sum").textContent = "No data";
+    return;
+  }
+
+  const goal = goalOf(g);
+  const vals = series.flatMap((s) => s.pts.map(([, v]) => v));
+  let lo = Math.min(...vals, goal), hi = Math.max(...vals, goal);
+  const pad = Math.max(0.6, (hi - lo) * 0.12);
+  lo = Math.max(0, lo - pad); hi += pad;
+  const name = (p) => (p.name.length > 14 ? `${p.name.slice(0, 13)}…` : p.name);
+  const L = g.numeric ? 44 : 96, T = 14, B = 28;
+  const R = wide ? 20 + Math.max(...players().map((p) => name(p).length)) * 7.6 : 12;
+  const t0 = Date.parse(days[0]), t1 = Date.parse(days[days.length - 1]);
+  const x = (d) => (t1 === t0 ? W - R : L + ((Date.parse(d) - t0) / (t1 - t0)) * (W - L - R));
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const gy = y(goal);
+
+  let last = Infinity;
+  const grid = tierMarks(g).filter((m) => m.at >= lo && m.at <= hi && m.at !== goal).map((m) => {
+    const yy = y(m.at);
+    if (last - yy < 20 || Math.abs(yy - gy) < 18) return "";
+    last = yy;
+    return `<line class="gl" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 10}" y="${yy + 4}" text-anchor="end">${esc(m.name)}</text>`;
+  }).join("");
+  const ticks = days.length < 3 ? [...new Set([days[0], days[days.length - 1]])] : [days[0], days[days.length >> 1], days[days.length - 1]];
+  const xl = ticks.map((d, k) => `<text x="${x(d)}" y="${H - 6}" text-anchor="${ticks.length === 1 ? "end" : k === 0 ? "start" : k === ticks.length - 1 ? "end" : "middle"}">${dayText(d)}</text>`).join("");
+
+  // names at the line ends, nudged apart when lines finish close together
+  const ends = series.filter((s) => s.pts.length).map((s) => { const [d, v] = s.pts[s.pts.length - 1]; return { ...s, x: x(d), y: y(v), ly: y(v) }; }).sort((a, b) => a.y - b.y);
+  for (let k = 1; k < ends.length; k++) ends[k].ly = Math.max(ends[k].ly, ends[k - 1].ly + 17);
+  const over = ends.length ? ends[ends.length - 1].ly - (H - B) : 0;
+  if (over > 0) for (let k = ends.length - 1, lim = H - B; k >= 0; k--, lim -= 17) ends[k].ly = Math.min(ends[k].ly, lim);
+  const lines = ends.map((s) => `<path class="ln p${s.i + 1}" d="${s.pts.map(([d, v], k) => `${k ? "L" : "M"}${x(d).toFixed(1)} ${y(v).toFixed(1)}`).join("")}"/>
+    <circle class="end p${s.i + 1}" cx="${s.x}" cy="${s.y}" r="2.5"/>
+    ${wide ? `<text class="nm p${s.i + 1}" x="${W - R + 12}" y="${s.ly + 4}">${esc(name(s.p))}</text>` : ""}`).join("");
+
+  svg.innerHTML = `${grid}<line class="goal" x1="${L}" x2="${W - R}" y1="${gy}" y2="${gy}"/>
+    <text class="goal-l" x="${L - 10}" y="${gy - 3}" text-anchor="end">Goal</text><text x="${L - 10}" y="${gy + 11}" text-anchor="end">${esc(g.numeric ? `${goal}k` : goalText(g))}</text>
+    ${lines}${xl}<line class="xh" id="xh" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
+  chart = { g, days, x, W, series };
+
+  $("chart-sum").textContent = `${g.name}, goal ${goalText(g)}. ${series.map((s) => (s.pts.length ? `${s.p.name}: from ${labelFor(g, s.pts[0][1])} to ${labelFor(g, s.pts[s.pts.length - 1][1])}` : `${s.p.name}: no data`)).join(". ")}.`;
+  $("chart-table").innerHTML = table(["Day", ...players().map((p) => p.name)], days.slice().reverse().map((d) => [dayText(d), ...players().map((p) => { const v = valueOn(p, g, d); return v == null ? "–" : labelFor(g, v); })]), { cls: "plain" });
+}
+
+const tip = $("tip");
+function hover(ev) {
+  if (!chart) return;
+  const { g, days, x, W } = chart;
+  const r = $("chart").getBoundingClientRect();
+  const px = ((ev.clientX - r.left) / r.width) * W;
+  const d = days.reduce((a, b) => (Math.abs(x(b) - px) < Math.abs(x(a) - px) ? b : a));
+  const xh = $("xh");
+  xh.setAttribute("x1", x(d)); xh.setAttribute("x2", x(d)); xh.setAttribute("visibility", "visible");
+  tip.innerHTML = `<b>${dayText(d)}</b>${players().map((p) => { const v = valueOn(p, g, d); return `<div>${esc(p.name)}: ${v == null ? "–" : esc(labelFor(g, v))}</div>`; }).join("")}`;
+  tip.hidden = false;
+  const t = tip.getBoundingClientRect();
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - t.width - 8, ev.clientX + 14))}px`;
+  tip.style.top = `${Math.max(8, ev.clientY - t.height - 12)}px`;
+}
+function unhover() { tip.hidden = true; $("xh")?.setAttribute("visibility", "hidden"); }
+$("chart").addEventListener("pointermove", hover);
+$("chart").addEventListener("pointerdown", hover);
+$("chart").addEventListener("pointerleave", unhover);
+addEventListener("scroll", unhover, { passive: true });
+
+$("trend-pick").addEventListener("change", (e) => { trendGame = e.target.value; drawChart(); });
+$("ranges").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-range]");
+  if (!b) return;
+  range = Number(b.dataset.range);
+  for (const x of $("ranges").children) x.setAttribute("aria-pressed", String(x === b));
+  drawChart();
+});
+new ResizeObserver(() => state && !$("trend").hidden && drawChart()).observe($("chart"));
+
+// ---------- refresh ----------
+async function refresh(pass) {
+  const b = $("refresh");
+  b.disabled = true; $("stamp").textContent = "Refreshing…";
+  try {
+    const s = await api("/api/refresh", { method: "POST", pass });
+    state = s;
+    render();
+    if (s.note) $("stamp").textContent = s.note;
+  } catch (e) {
+    $("stamp").textContent = `Refresh failed: ${e.message}`;
+  } finally { b.disabled = false; }
+}
+$("refresh").addEventListener("click", () => refresh());
+
+// ---------- settings ----------
+const dlg = $("settings");
+let draft = null, original = null, tab = 0, clear = new Set(), usedPass = "", focusPlayer = null;
+
+async function openSettings(playerId = null) {
+  focusPlayer = playerId;
+  if (draft) { showSettings(); return; } // closed without saving: carry on where it was
+  const saved = passcode.get();
+  if (state.passcodeSet && !saved) { showUnlock(); return; }
+  try { await loadSettings(saved); }
+  catch (e) {
+    if (e.status === 401) { passcode.set(""); showUnlock(); }
+    else $("stamp").textContent = e.message;
+  }
+}
+
+function showUnlock() {
+  $("settings-form").hidden = true; $("unlock-form").hidden = false;
+  $("u-err").textContent = ""; $("u-pass").value = "";
+  if (!dlg.open) dlg.showModal();
+  $("u-pass").focus();
+}
+
+async function loadSettings(pass) {
+  const { config, sources } = await api("/api/config", { pass });
+  usedPass = pass;
+  original = config; draft = structuredClone(config); clear = new Set();
+  $("sources").innerHTML = sources.map((s) => `<li><span>${esc(s.games)} <span class="muted">${esc(s.name)}</span></span>${s.ready ? `<span class="hit">${s.key ? "Connected" : "No key needed"}</span>` : `<span${s.optional ? ' class="muted"' : ""}>${s.optional ? "Optional" : "Needs"} <code>${esc(s.key)}</code></span>`}</li>`).join("");
+  showSettings();
+}
+
+function showSettings() {
+  $("unlock-form").hidden = true; $("settings-form").hidden = false;
+  $("new-pass-wrap").hidden = state.passcodeSet;
+  $("settings-err").textContent = "";
+  $("f-title").value = draft.title;
+  tab = Math.max(0, draft.players.findIndex((p) => p.id === focusPlayer));
+  drawPlayer(); drawGoals();
+  if (!dlg.open) dlg.showModal();
+}
+
+function drawPlayer() {
+  $("player-tabs").innerHTML = draft.players.map((p, i) => `<button type="button" data-tab="${i}" aria-pressed="${i === tab}">${esc(p.name)}</button>`).join("");
+  const p = draft.players[tab];
+  let steamDone = false; // CS2 and Deadlock share one field
+  const input = (g, f) => {
+    const v = p.accounts?.[g.id]?.[f.key] || "";
+    const at = `data-g="${g.id}" data-k="${f.key}"`;
+    return f.options
+      ? `<label class="field">${esc(f.label)}<select ${at}>${f.options.map((o) => `<option${o === (v || f.options[0]) ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`
+      : `<label class="field">${f.key === "steamId" ? "Steam profile (CS2, Deadlock)" : esc(`${g.name} ${f.label}`)}<input ${at} value="${esc(v)}" placeholder="${esc(f.placeholder)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
+  };
+  $("player-panel").innerHTML = `<label class="field">Name<input id="pl-name" maxlength="32" value="${esc(p.name)}"></label>`
+    + GAMES.map((g) => {
+      if (g.account[0].key === "steamId") { if (steamDone) return ""; steamDone = true; }
+      const fields = g.account.map((f) => input(g, f)).join("");
+      return g.account.length > 1 ? `<div class="pair">${fields}</div>` : fields;
+    }).join("") + `<div id="clear-box" class="check" hidden></div>`;
+  drawClear();
+}
+
+// Changing a username keeps the history (people rename), unless it's really another account.
+const changedGames = () => {
+  const p = draft.players[tab], o = original.players.find((x) => x.id === p.id);
+  return GAMES.filter((g) => { const k = g.account[0].key, was = o?.accounts?.[g.id]?.[k]; return was && was !== p.accounts?.[g.id]?.[k] && past(p, g).length; });
+};
+function drawClear() {
+  const box = $("clear-box"), p = draft.players[tab], gs = changedGames();
+  box.hidden = !gs.length;
+  box.innerHTML = gs.length ? `<label class="check"><input type="checkbox" id="clear-old"${gs.every((g) => clear.has(`${p.id}.${g.id}`)) ? " checked" : ""}> New account, delete old history: ${esc(gs.map((g) => g.name).join(", "))}</label>` : "";
+}
+
+function drawGoals() {
+  $("goal-list").innerHTML = GAMES.map((g) => {
+    const v = draft.goals?.[g.id] ?? g.defaultGoal, opts = goalOptions(g);
+    return `<div><label class="check"><input type="checkbox" data-on="${g.id}"${draft.enabled?.[g.id] !== false ? " checked" : ""}>${esc(g.name)}</label>
+      ${opts ? `<select data-goal="${g.id}" aria-label="${esc(g.name)} goal">${opts.map((o) => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+        : `<input data-goal="${g.id}" aria-label="${esc(g.name)} goal" type="number" min="1000" max="${g.max}" step="500" value="${esc(v)}">`}</div>`;
+  }).join("");
+}
+
+dlg.addEventListener("input", (ev) => {
+  const t = ev.target;
+  if (!draft) return;
+  const p = draft.players[tab];
+  if (t.id === "f-title") draft.title = t.value;
+  else if (t.id === "pl-name") { p.name = t.value; $("player-tabs").children[tab].textContent = t.value || `Player ${tab + 1}`; }
+  else if (t.id === "clear-old") for (const g of changedGames()) clear[t.checked ? "add" : "delete"](`${p.id}.${g.id}`);
+  else if (t.dataset.g) {
+    for (const g of t.dataset.k === "steamId" ? ["cs", "dl"] : [t.dataset.g]) ((p.accounts ||= {})[g] ||= {})[t.dataset.k] = t.value.trim();
+    drawClear();
+  } else if (t.dataset.goal) draft.goals[t.dataset.goal] = game(t.dataset.goal).numeric ? Number(t.value) : t.value;
+  else if (t.dataset.on) (draft.enabled ||= {})[t.dataset.on] = t.checked;
+});
+$("player-tabs").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-tab]");
+  if (!b) return;
+  tab = Number(b.dataset.tab);
+  drawPlayer();
+  $("player-tabs").children[tab].focus();
+});
+
+$("unlock-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const pass = $("u-pass").value;
+  $("u-err").textContent = "";
+  try { await loadSettings(pass); passcode.set(pass); }
+  catch (e) { $("u-err").textContent = e.status === 401 ? "Wrong passcode" : e.message; }
+});
+
+$("settings-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const first = !state.passcodeSet, pass = first ? $("f-newpass").value : usedPass;
+  $("settings-err").textContent = "";
+  if (first && pass.trim().length < 6) { $("settings-err").textContent = "Passcode: at least 6 characters"; $("f-newpass").focus(); return; }
+  $("save").disabled = true;
+  try {
+    state = await api("/api/config", { pass: first ? "" : pass, body: { config: draft, clear: [...clear], newPasscode: first ? pass : undefined } });
+    passcode.set(pass);
+    draft = null;
+    dlg.close();
+    render();
+    if (anyLinked()) refresh(pass);
+  } catch (e) {
+    if (e.status === 401) { state.passcodeSet = true; passcode.set(""); draft = null; showUnlock(); $("u-err").textContent = "Passcode changed"; }
+    else $("settings-err").textContent = e.message;
+  } finally { $("save").disabled = false; }
+});
+dlg.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) dlg.close(); });
+$("open-settings").addEventListener("click", () => state && openSettings());
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-setup]"); if (b) openSettings(b.dataset.setup); });
+
+// ---------- start ----------
+addEventListener("hashchange", route);
+
+async function load() {
+  try {
+    state = demo ? (await import("./demo.js")).demoState() : await api("/api/state");
+    render();
+  } catch (e) {
+    if (state) return; // a background update failed: keep showing what we have
+    $("stamp").textContent = "";
+    $("board").innerHTML = "";
+    $("notice").hidden = false;
+    $("notice").innerHTML = `<p class="no">${esc(e.message)}</p><button class="btn" id="retry">Try again</button>`;
+    $("retry").addEventListener("click", load);
+  }
+}
+load();
+// Pick up changes made by the others when coming back to the tab.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !demo && !dlg.open && state && !$("m-rating").value) load(); });
+setInterval(() => { if (!demo && state?.refreshedAt && !$("refresh").disabled) $("stamp").textContent = `Updated ${ago(state.refreshedAt)}`; }, 60000);
